@@ -5,7 +5,7 @@ import org.junit.Test;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertNotEquals;
 
-/** "Surprise me", for the theme and for the dance. */
+/** "Surprise me" for the theme, and "Random" for the dance. */
 public class SurpriseTest
 {
 	@Test
@@ -25,6 +25,8 @@ public class SurpriseTest
 			assertNotEquals(Dance.SURPRISE_ME, nextDance);
 			assertNotEquals(dance, nextDance);
 		}
+		assertEquals("two words for two things", "Surprise me", Theme.SURPRISE_ME.toString());
+		assertEquals("Random", Dance.SURPRISE_ME.toString());
 		assertEquals(Theme.GOBLIN_MOB, Theme.pick(Theme.GOBLIN_MOB, Theme.GOBLIN_MOB, new Random(1)));
 		assertEquals(Dance.JIG, Dance.pick(Dance.JIG, Dance.JIG, new Random(1)));
 	}

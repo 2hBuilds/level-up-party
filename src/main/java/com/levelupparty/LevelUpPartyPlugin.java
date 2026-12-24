@@ -66,8 +66,11 @@ public class LevelUpPartyPlugin extends Plugin
 
 	private LevelUpPartyPanel panel;
 	private NavigationButton navButton;
-	/** The picture the button shows now. */
+	/** Whether the button is in RuneLite's sidebar now: not while "Show the sidebar button" is off. */
+	private boolean buttonAdded;
+	/** The picture the button shows now, and whether the coin is on it. */
 	private LevelUpPartyConfig.SidebarIcon shownIcon;
+	private boolean shownCoin;
 	private SpeechOverlay speech;
 	/** Null while the plugin is not running. */
 	private volatile PartyManager manager;
@@ -84,9 +87,8 @@ public class LevelUpPartyPlugin extends Plugin
 		panel = new LevelUpPartyPanel(config,
 			(key, value) -> configManager.setConfiguration(LevelUpPartyConfig.GROUP, key, value), this::throwParty,
 			this::resetSettings);
-		shownIcon = config.sidebarIcon();
-		navButton = navigationButton(shownIcon);
-		clientToolbar.addNavigation(navButton);
+		navButton = navigationButton();
+		applySidebar();
 
 		final ModelShop shop = new ModelShop(client);
 		speech = new SpeechOverlay(client);
@@ -116,28 +118,31 @@ public class LevelUpPartyPlugin extends Plugin
 			speech = null;
 			clientThread.invoke(old::stop);
 		}
-		if (navButton != null)
+		if (buttonAdded)
 		{
 			clientToolbar.removeNavigation(navButton);
-			navButton = null;
+			buttonAdded = false;
 		}
+		navButton = null;
 		shownIcon = null;
 		panel = null;
 	}
 
-	/** The sidebar button, with the picture {@code icon} asks for; the tooltip, place and panel are always the same. */
-	private NavigationButton navigationButton(LevelUpPartyConfig.SidebarIcon icon)
+	/** The sidebar button, with the picture the settings ask for; the tooltip, place and panel are always the same. */
+	private NavigationButton navigationButton()
 	{
+		shownIcon = config.sidebarIcon();
+		shownCoin = config.sidebarIconCoin();
 		return NavigationButton.builder()
 			.tooltip("2h Level Up Party")
-			.icon(NavIcon.create(icon))
+			.icon(NavIcon.create(shownIcon, shownCoin))
 			.priority(NAV_PRIORITY)
 			.panel(panel)
 			.build();
 	}
 
 	/**
-	 * Shows the picture the "Sidebar icon" setting asks for (Swing thread). A button's icon cannot change, so a
+	 * Shows the picture the two icon settings ask for (Swing thread). A button's icon cannot change, so a
 	 * different picture swaps the button; the settings menu is closed first. {@link IconSwap} queues the open after
 	 * the add, when the panel was showing, so our tab stays selected. Nothing is swapped when the picture would not
 	 * change, and nothing happens after {@code shutDown}, which has dropped the button.
@@ -148,19 +153,43 @@ public class LevelUpPartyPlugin extends Plugin
 		{
 			return;
 		}
-		final LevelUpPartyConfig.SidebarIcon wanted = config.sidebarIcon();
-		if (wanted == shownIcon)
+		if (config.sidebarIcon() == shownIcon && config.sidebarIconCoin() == shownCoin)
 		{
 			return;
 		}
 		final boolean wasShowing = panel.isShowing();
 		panel.closeMenu();
 		final NavigationButton old = navButton;
-		navButton = navigationButton(wanted);
-		shownIcon = wanted;
+		navButton = navigationButton();
+		if (!buttonAdded)
+		{
+			return;
+		}
 		new IconSwap<NavigationButton>(clientToolbar::removeNavigation, clientToolbar::addNavigation,
 			clientToolbar::openPanel, () -> navButton, SwingUtilities::invokeLater)
 			.swap(old, navButton, wasShowing);
+	}
+
+	/**
+	 * Puts the button in the sidebar or takes it out, as "Show the sidebar button" says (Swing thread). Hidden, the panel
+	 * is kept and goes on following the settings, so it is right when it comes back; the parties do not need it.
+	 */
+	private void applySidebar()
+	{
+		if (navButton == null || config.showSidebar() == buttonAdded)
+		{
+			return;
+		}
+		buttonAdded = !buttonAdded;
+		if (buttonAdded)
+		{
+			clientToolbar.addNavigation(navButton);
+		}
+		else
+		{
+			panel.closeMenu();
+			clientToolbar.removeNavigation(navButton);
+		}
 	}
 
 	/** The sidebar's two buttons. */
@@ -266,5 +295,6 @@ public class LevelUpPartyPlugin extends Plugin
 			panel.refresh();
 		}
 		applyIcon();
+		applySidebar();
 	}
 }

@@ -8,15 +8,11 @@ import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertTrue;
 
 /**
- * {@link NavIcon}, in memory: the size, the coin laid on top exactly as {@link CoinGlyph} draws it, the picture clear
- * of it, and the coin-less choice.
+ * {@link NavIcon}, in memory: the size, the coin laid on top exactly as {@link CoinGlyph} draws it, the pictures, and
+ * the coin-less choice.
  */
 public class NavIconTest
 {
-	/** The coin's centre and the farthest its jittered rim reaches from it, with a pixel of margin. */
-	private static final double COIN_CENTRE = 4.5;
-	private static final double CLEAR_DISTANCE = 6.0;
-
 	private static BufferedImage coinAlone()
 	{
 		final BufferedImage img = new BufferedImage(NavIcon.SIZE, NavIcon.SIZE, BufferedImage.TYPE_INT_ARGB);
@@ -37,7 +33,7 @@ public class NavIconTest
 	{
 		for (LevelUpPartyConfig.SidebarIcon choice : LevelUpPartyConfig.SidebarIcon.values())
 		{
-			final BufferedImage icon = NavIcon.create(choice);
+			final BufferedImage icon = NavIcon.create(choice, true);
 			assertEquals(16, icon.getWidth());
 			assertEquals(16, icon.getHeight());
 			assertEquals(BufferedImage.TYPE_INT_ARGB, icon.getType());
@@ -47,7 +43,7 @@ public class NavIconTest
 	@Test
 	public void theCoinIsTheTopLayerAndWhole()
 	{
-		final BufferedImage icon = NavIcon.create(LevelUpPartyConfig.SidebarIcon.WITH_COIN);
+		final BufferedImage icon = NavIcon.create(LevelUpPartyConfig.SidebarIcon.GOBLIN, true);
 		final BufferedImage coin = coinAlone();
 		int coinPixels = 0;
 		for (int y = 0; y < NavIcon.SIZE; y++)
@@ -62,7 +58,7 @@ public class NavIconTest
 			}
 		}
 		assertTrue("the coin drew something", coinPixels > 0);
-		final BufferedImage over = NavIcon.create(LevelUpPartyConfig.SidebarIcon.NO_COIN);
+		final BufferedImage over = NavIcon.create(LevelUpPartyConfig.SidebarIcon.GOBLIN, false);
 		final Graphics2D g = over.createGraphics();
 		try
 		{
@@ -81,71 +77,50 @@ public class NavIconTest
 		}
 	}
 
-	/**
-	 * The default picture lies clear of the coin's circle. A picture the user picks to run under the coin drops this
-	 * test and keeps {@link #theCoinIsTheTopLayerAndWhole()}.
-	 */
+	/** Every pixel of the pictures, as {@code docs/pictures/party_icons.py} drew them: 56, 69 to 72, 67, 77 and 80. */
 	@Test
-	public void thePictureLiesClearOfTheCoinsCircle()
+	public void thePicturesAreTheseEight()
 	{
-		final BufferedImage icon = NavIcon.create(LevelUpPartyConfig.SidebarIcon.NO_COIN);
-		int pictureOnly = 0;
-		for (int y = 0; y < NavIcon.SIZE; y++)
+		final long[] sums = {1619469751L, 2719303143L, 3366138647L, 1284405542L, 986182612L, 2435449928L, 4289278302L, 2559586980L};
+		for (LevelUpPartyConfig.SidebarIcon choice : LevelUpPartyConfig.SidebarIcon.values())
 		{
-			for (int x = 0; x < NavIcon.SIZE; x++)
+			final BufferedImage icon = NavIcon.create(choice, false);
+			final CRC32 sum = new CRC32();
+			for (int y = 0; y < NavIcon.SIZE; y++)
 			{
-				if ((icon.getRGB(x, y) >>> 24) != 0)
+				for (int x = 0; x < NavIcon.SIZE; x++)
 				{
-					pictureOnly++;
-					final double dx = x + 0.5 - COIN_CENTRE;
-					final double dy = y + 0.5 - COIN_CENTRE;
-					assertTrue("picture pixel " + x + "," + y + " is too near the coin",
-						Math.sqrt(dx * dx + dy * dy) >= CLEAR_DISTANCE);
+					final int argb = icon.getRGB(x, y);
+					for (int shift = 24; shift >= 0; shift -= 8)
+					{
+						sum.update(argb >>> shift & 255);
+					}
 				}
 			}
+			assertEquals(choice.name(), sums[choice.ordinal()], sum.getValue());
 		}
-		assertTrue("the picture drew something", pictureOnly > 0);
 	}
 
-	/** The picture, every pixel of it. */
+	/** Painting over a picture that had the coin leaves nothing of it. */
 	@Test
-	public void thePictureIsTheGoblinWithAPartyHorn()
+	public void theCoinComesAndGoesOnTheSameImage()
 	{
-		final BufferedImage icon = NavIcon.create(LevelUpPartyConfig.SidebarIcon.NO_COIN);
-		final CRC32 sum = new CRC32();
-		for (int y = 0; y < NavIcon.SIZE; y++)
+		for (LevelUpPartyConfig.SidebarIcon choice : LevelUpPartyConfig.SidebarIcon.values())
 		{
-			for (int x = 0; x < NavIcon.SIZE; x++)
+			final BufferedImage image = NavIcon.create(choice, true);
+			NavIcon.paint(image, choice, false);
+			final BufferedImage without = NavIcon.create(choice, false);
+			boolean differs = false;
+			for (int y = 0; y < NavIcon.SIZE; y++)
 			{
-				final int argb = icon.getRGB(x, y);
-				for (int shift = 24; shift >= 0; shift -= 8)
+				for (int x = 0; x < NavIcon.SIZE; x++)
 				{
-					sum.update(argb >>> shift & 255);
+					assertEquals(choice + " " + x + "," + y, without.getRGB(x, y), image.getRGB(x, y));
+					differs |= NavIcon.create(choice, true).getRGB(x, y) != without.getRGB(x, y);
 				}
 			}
+			assertTrue("the two icons differ", differs);
+			assertEquals("clear beside the picture", 0, image.getRGB(0, 0) >>> 24);
 		}
-		assertEquals(3550902624L, sum.getValue());
-	}
-
-	@Test
-	public void theCoinlessIconHasNoCoinAndTheSamePicture()
-	{
-		final BufferedImage with = NavIcon.create(LevelUpPartyConfig.SidebarIcon.WITH_COIN);
-		final BufferedImage without = NavIcon.create(LevelUpPartyConfig.SidebarIcon.NO_COIN);
-		final BufferedImage coin = coinAlone();
-		boolean differs = false;
-		for (int y = 0; y < NavIcon.SIZE; y++)
-		{
-			for (int x = 0; x < NavIcon.SIZE; x++)
-			{
-				if ((coin.getRGB(x, y) >>> 24) != 0)
-				{
-					assertEquals("coin pixel " + x + "," + y + " is clear without the coin", 0, without.getRGB(x, y) >>> 24);
-				}
-				differs |= with.getRGB(x, y) != without.getRGB(x, y);
-			}
-		}
-		assertTrue("the two icons differ", differs);
-		assertEquals(with.getRGB(15, 15), without.getRGB(15, 15));
 	}
 }

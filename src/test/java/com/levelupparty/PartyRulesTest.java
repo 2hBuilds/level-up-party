@@ -3,6 +3,7 @@ package com.levelupparty;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashSet;
+import java.util.Random;
 import java.util.Set;
 import net.runelite.api.Skill;
 import org.junit.Test;
@@ -82,5 +83,23 @@ public class PartyRulesTest
 		assertEquals(expected == Verdict.START, verdict.starts());
 		assertEquals(expected == Verdict.FAKE_LEVELS, verdict.skips());
 		assertFalse(verdict.starts() && verdict.skips());
+	}
+
+	/** What the button shows: low levels and high ones, every skill, and never one that nobody can gain. */
+	@Test
+	public void h8_anExampleIsAnyLevelBelow99()
+	{
+		final Set<Skill> skills = new HashSet<>();
+		int low = 0;
+		for (int seed = 0; seed < 5000; seed++)
+		{
+			final Celebration what = PartyRules.example(new Random(seed));
+			assertFalse(what.big);
+			assertTrue(what.skill + " " + what.level, what.level <= 98 && what.level >= (what.skill == Skill.HITPOINTS ? 11 : 2));
+			skills.add(what.skill);
+			low += what.level <= 30 ? 1 : 0;
+		}
+		assertEquals(Skill.values().length, skills.size());
+		assertTrue("low ones: " + low, low > 1200 && low < 1800);
 	}
 }

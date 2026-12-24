@@ -17,6 +17,7 @@ import net.runelite.api.WorldView;
 import net.runelite.api.coords.LocalPoint;
 import net.runelite.api.coords.WorldPoint;
 import net.runelite.api.gameval.VarbitID;
+import net.runelite.client.util.Text;
 
 /**
  * Notices the level, waits for the right moment, throws the party and ends it. There is one live party at most. Client
@@ -46,6 +47,7 @@ final class PartyManager
 	private final LevelWatcher watcher = new LevelWatcher();
 	private final WaitingPlace waiting = new WaitingPlace();
 	private final FrameClock clock = new FrameClock();
+	private final Heard heard = new Heard();
 
 	private int gameTick;
 	/** How many game ticks XP is still ignored for. */
@@ -238,21 +240,19 @@ final class PartyManager
 		pickNext();
 	}
 
-	/** One of the sidebar's two buttons; the huge party at 99 when {@code big}. The waiting level is left alone. */
+	/**
+	 * One of the sidebar's two buttons; the huge party at 99 when {@code big}. A party that is on makes way, so that a
+	 * player who changes a setting sees it at once. The waiting level is left alone. The ordinary one is for any skill and
+	 * level, so that whoever has a 99 in everything sees the others too.
+	 */
 	void throwParty(boolean big)
 	{
-		if (stage.isOpen())
-		{
-			return;
-		}
 		final Verdict verdict = PartyRules.verdict(place(), config.duringFights());
 		if (verdict.starts())
 		{
-			final Skill skill = watcher.lastGained();
-			final int level = big ? HUGE_LEVEL
-				: LevelWatcher.level(client.getSkillExperience(skill), config.past99());
 			refused = null;
-			begin(new Celebration(skill, level, big));
+			stage.clear();
+			begin(big ? new Celebration(watcher.lastGained(), HUGE_LEVEL, true) : PartyRules.example(random));
 		}
 		else
 		{
@@ -360,8 +360,11 @@ final class PartyManager
 		final List<Role> roles = PartyPlan.roles(what, theme, dance, PartyRules.guests(config.guests(), what.big),
 			spots(), client.getCameraYaw(), random, shop);
 		final int length = PartyPlan.length(config.seconds(), what.big, what.big ? emoteTicks(what.skill) : 0);
+		final String name = client.getLocalPlayer().getName();
 		final List<SpokenLine> lines = config.speech()
-			? Speech.script(roles, theme, what, length, config.textEffects(), random)
+			? Chorus.join(Speech.script(roles, theme, what, name == null ? null : Text.sanitize(name), length,
+				config.textEffects(), heard, random), roles, theme, what, length, config.textEffects(), heard,
+				random)
 			: Collections.emptyList();
 		stage.open(roles, lines, middle, view.getPlane(), length);
 		clock.remember();

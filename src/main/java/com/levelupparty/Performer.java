@@ -227,7 +227,7 @@ final class Performer implements SpeechOverlay.Speaker
 		near = point.distanceTo(player) <= TEXT_REACH;
 		final int since = t - came + MOVES_APART * role.number;
 		final boolean capeless = role.cape == null;
-		lift = capeless ? Moves.lift(role.move.extra(), since) : 0;
+		lift = Math.max(capeless ? Moves.lift(role.move.extra(), since) : 0, Frenzy.jump(role, t, length));
 		final int turn = capeless ? Moves.turn(role.move.extra(), since) : 0;
 		final int facing = (Moves.facing(point.getX(), point.getY(), player.getX(), player.getY()) + turn) & 2047;
 		if (smoke != null)

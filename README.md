@@ -3,7 +3,7 @@
 <p align="center">- Gain a level, and guests turn up in puffs of smoke to dance around you.<br>
 - Reach 99, and a whole crowd does your skill's cape emote.</p>
 
-<p align="center"><img width="480" src="images/party.gif" alt="A party: eight guests appear in smoke, jump for joy, say Gz and leave"></p>
+<p align="center"><img width="560" src="images/party.gif" alt="A party at 65 Sailing: eight guests appear in smoke, jump for joy, congratulate you and leave"></p>
 
 <table width="100%">
 <tr>
@@ -12,9 +12,9 @@
 ## What it does
 
 - **A party for every level.** Guests appear, dance, say "Gz!" and leave after a few seconds.
-- **They know what you did.** Somebody always names your level and your skill.
+- **They know what you did.** Guests name your level, say your name and joke about your skill.
 - **Six themes.** Human Party, Drunken Dwarves, Animal Farm, Penguin Band, Graveyard Bash and Goblin Mob. Or let it surprise you.
-- **A huge party at 99.** Three times the guests, your skill's cape emote, and in most themes a special guest.
+- **A huge party at 99.** Three times the guests, your skill's cape emote, and everyone goes crazy: they chant your name and do the wave.
 - **Works alone.** No friends needed, and only you see it.
 
 ## Quick guide
@@ -32,6 +32,7 @@
 - **It stays where it happened.** Walk off and the guests turn to look at you.
 - **Easy on slower computers.** Fewer guests come when they would slow your game down.
 - **Flashing text.** Some words flash or change colour. Turn off "Glow and wave text" for plain yellow.
+- **No sidebar needed.** Hide its button if you like. Your parties go on with the settings you picked.
 - **Privacy.** The plugin sends nothing anywhere.
 
 </td>
@@ -40,7 +41,7 @@
 
 <br>
 
-<img width="235" src="images/sidebar.png" alt="The sidebar: two buttons to try it, the themes, the dance, when, guests and length">
+<img width="235" src="images/sidebar.png" alt="The sidebar: a big button to see a party now, the themes, the dance, guests, length and which levels">
 
 </td>
 </tr>
@@ -54,7 +55,9 @@
 
 ## A 99
 
-<p align="center"><img width="800" src="images/party-99.png" alt="A Goblin Mob at 99 Construction: the cape emote all round, goblins behind it and General Graardor at the back"></p>
+<p align="center"><img width="640" src="images/party-99.gif" alt="A Goblin Mob at 99 Firemaking: everyone shouts, chants your name, does the wave and leaves, with General Graardor at the back"></p>
+
+<p align="center"><img width="800" src="images/party-99.png" alt="Drunken Dwarves at 99 Fishing: the cape emote all round you, dwarves behind it and Commander Veldaban at the back"></p>
 
 ---
 

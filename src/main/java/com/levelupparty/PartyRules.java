@@ -1,13 +1,18 @@
 package com.levelupparty;
 
+import java.util.Random;
 import java.util.Set;
 import java.util.TreeSet;
 import javax.annotation.Nullable;
+import net.runelite.api.Skill;
 
 /** Which level gets a party, how big it is and whether it may start. */
 final class PartyRules
 {
 	private static final int HUGE_LEVEL = 99;
+	/** The first levels that can be gained: everybody begins at 1, and at 10 in Hitpoints. */
+	private static final int FIRST_LEVEL = 2;
+	private static final int FIRST_HITPOINTS_LEVEL = 11;
 	private static final int LOWEST_PICK = 2;
 	private static final int HIGHEST_PICK = 126;
 	private static final int HUGE_TIMES = 3;
@@ -86,5 +91,14 @@ final class PartyRules
 			return Verdict.FIGHT;
 		}
 		return place.room ? Verdict.START : Verdict.NO_ROOM;
+	}
+
+	/** A level-up as it might happen, to try a party with: another skill and level each time, but no 99. */
+	static Celebration example(Random random)
+	{
+		final Skill[] skills = Skill.values();
+		final Skill skill = skills[random.nextInt(skills.length)];
+		final int lowest = skill == Skill.HITPOINTS ? FIRST_HITPOINTS_LEVEL : FIRST_LEVEL;
+		return new Celebration(skill, lowest + random.nextInt(HUGE_LEVEL - lowest), false);
 	}
 }

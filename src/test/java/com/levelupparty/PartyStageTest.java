@@ -32,7 +32,7 @@ public class PartyStageTest
 	{
 		final Guest guest = Guest.of(HUMANS[number], "Guest " + number, AnimationID.HUMAN_READY, null);
 		return new Role(guest, number, arrives, Move.of(AnimationID.EMOTE_DANCE_SCOTTISH), 0, cape, cape != null,
-			(number - 4) * 256, 320);
+			(number - 4) * 256, 320, false);
 	}
 
 	private void open(List<Role> roles, List<SpokenLine> lines, int length)

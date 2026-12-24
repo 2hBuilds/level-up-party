@@ -1,34 +1,65 @@
 package com.levelupparty;
 
 import java.util.ArrayList;
-import java.util.HashMap;
-import java.util.HashSet;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.Comparator;
 import java.util.List;
-import java.util.Locale;
-import java.util.Map;
 import java.util.Random;
-import java.util.Set;
 import javax.annotation.Nullable;
-import net.runelite.api.Skill;
 
-/** Who says what, and when. */
+/**
+ * Who says what, and when. The first four congratulate, so that everybody sees at once what the party is for; then come
+ * the talk, the joke and whatever else they like to say, at least one line of each {@link Kind} as far as there is room.
+ */
 final class Speech
 {
 	private static final int FIRST_LINE = 25;
 	private static final int SHORTEST_GAP = 25;
+	/** When there is no time for everybody like that, they start sooner after one another. */
+	private static final int HURRIED_GAP = 2;
+	/** The last words begin so long before the end, and stay until the smoke has taken who says them. */
+	private static final int LAST_WORDS = 80;
 	/** What the gap leaves out of the party's length: the first wait and the last line. */
 	private static final int NOT_SPREAD = 175;
-	/** Of a hundred lines that are no toast this many are nothing but a long "Gzzzz": about four in ten of all. */
-	private static final int WILD = 45;
-	private static final int FEWEST_Z = 3;
-	private static final int MOST_Z = 50;
-	/** One guest in so many, and always one, names the level and the skill. */
+	/** So many congratulate before anybody says anything else. */
+	private static final int CONGRATULATE = 4;
+	/** One guest in so many names the level and the skill; the first one always does. */
 	private static final int GUESTS_A_TOAST = 10;
-	/** A toast is among the first so many lines of its part of the party. */
+	/** Such a line is among the first so many of its part of the party. */
 	private static final int TOAST_BY = 3;
+	/** One party in so many has a {@link Talk}. */
+	private static final int PARTIES_A_TALK = 3;
+	/** Which lines get their speaker first: those of the first wave, then the plain ones, while somebody has news. */
+	private static final List<Kind> FIRST_PICK = Collections.unmodifiableList(
+		Arrays.asList(Kind.SKILL, Kind.NAME, Kind.PLAIN, Kind.GZ, Kind.CRY));
 
-	private Speech()
+	private final List<Role> quiet;
+	private final Phrases phrases;
+	private final Random random;
+	private final int[] starts;
+	private final int length;
+	/** One of each of these is said after the congratulations. */
+	private final List<Kind> musts;
+	/** Who says each line, and what; null while nobody does. */
+	private final Role[] speakers;
+	private final String[] texts;
+	/** The talk has told the level already. */
+	private boolean levelTold;
+
+	private Speech(List<Role> roles, Phrases phrases, int length, Random random)
 	{
+		this.quiet = new ArrayList<>(roles);
+		this.phrases = phrases;
+		this.random = random;
+		this.starts = starts(roles.size(), length);
+		this.length = length;
+		this.musts = Kind.musts(phrases.named(), phrases.jokes());
+		// these two are among the congratulations
+		musts.remove(Kind.NAME);
+		musts.remove(Kind.GZ);
+		this.speakers = new Role[starts.length];
+		this.texts = new String[starts.length];
 	}
 
 	/** The ticks at which a party's lines begin, each one early enough to be read to the end. */
@@ -38,9 +69,11 @@ final class Speech
 		{
 			return new int[0];
 		}
-		final int gap = Math.max(SHORTEST_GAP, (length - NOT_SPREAD) / guests);
+		final int room = length - FIRST_LINE - SpokenLine.TICKS;
+		final int gap = (guests - 1) * SHORTEST_GAP <= room ? Math.max(SHORTEST_GAP, (length - NOT_SPREAD) / guests)
+			: Math.max(HURRIED_GAP, room / (guests - 1));
 		int count = 0;
-		while (count < guests && FIRST_LINE + count * gap + SpokenLine.TICKS <= length)
+		while (count < guests && count * gap <= room)
 		{
 			count++;
 		}
@@ -53,97 +86,242 @@ final class Speech
 	}
 
 	/**
-	 * Every line of one party, in the order they begin; each guest speaks once at most, in random order. Those who give
-	 * the toasts are chosen before all others, from the first wave: the second one may never come.
-	 * <p>
-	 * Choice: a guest with lines of its own tosses the coin first, and "a line nobody has said yet" is looked for on the
-	 * side the coin chose. The special guest gives no toast: it has a line of its own.
+	 * Every line of one party, in the order they begin; each guest speaks once at most, but at a huge party, see
+	 * {@link Frenzy}. The talk, the level, the player's name and the joke are given to guests of the first wave: the second
+	 * one may never come.
 	 *
+	 * @param name    the player's name, or null when the game does not tell it: then nobody says it
 	 * @param effects whether the text glows and waves
+	 * @param heard   what the last parties said; this one is added to it
 	 */
-	static List<SpokenLine> script(List<Role> roles, Theme theme, Celebration what, int length, boolean effects,
-		Random random)
+	static List<SpokenLine> script(List<Role> roles, Theme theme, Celebration what, @Nullable String name, int length,
+		boolean effects, Heard heard, Random random)
 	{
-		final List<Role> quiet = new ArrayList<>(roles);
-		final Set<String> said = new HashSet<>();
-		final List<SpokenLine> script = new ArrayList<>();
-		final int[] starts = starts(roles.size(), length);
-		final Set<Integer> toasts = toasts(roles.size(), starts.length, random);
-		final Map<Integer, Role> toasters = toasters(quiet, toasts, starts, theme.special(), random);
-		for (int i = 0; i < starts.length; i++)
+		heard.newParty();
+		final Phrases phrases = new Phrases(theme, what, name, heard, random);
+		final List<SpokenLine> script = what.big ? Frenzy.script(roles, phrases, length, random)
+			: new Speech(roles, phrases, length, random).script();
+		if (!effects)
 		{
-			final boolean toast = toasts.contains(i);
-			Role speaker = toasters.get(i);
-			if (speaker == null)
-			{
-				speaker = speaker(toast ? others(quiet, theme.special()) : quiet, starts[i], random);
-				quiet.remove(speaker);
-			}
-			final boolean special = speaker.guest == theme.special();
-			final String text;
-			if (!toast && !special && random.nextInt(100) < WILD)
-			{
-				text = wild(what.big, random);
-			}
-			else
-			{
-				final String line = line(toast && !special ? toasts(speaker, theme) : lines(speaker, theme, random), what,
-					said, random);
-				said.add(line);
-				text = fill(line, what.skill, what.level);
-			}
-			final TextFx fx = effects ? fx(text, i) : TextFx.YELLOW;
-			script.add(new SpokenLine(speaker.number, text, fx, starts[i]));
+			script.replaceAll(SpokenLine::plain);
 		}
 		return script;
 	}
 
-	/** Which of a party's lines are toasts: spread over the party, and the first one among its first lines. */
-	private static Set<Integer> toasts(int guests, int lines, Random random)
+	private List<SpokenLine> script()
 	{
-		final int count = Math.min(lines, (guests + GUESTS_A_TOAST - 1) / GUESTS_A_TOAST);
-		final Set<Integer> toasts = new HashSet<>();
-		for (int i = 0; i < count; i++)
+		final int guests = quiet.size();
+		if (starts.length > 0)
 		{
-			final int from = i * lines / count;
-			final int to = (i + 1) * lines / count;
-			toasts.add(from + random.nextInt(Math.min(TOAST_BY, to - from)));
+			// the first to come: it says what happened as soon as it is there
+			say(0, quiet.get(0), phrases.greeting());
 		}
-		return toasts;
-	}
-
-	/**
-	 * Who gives each toast, by the line's number: a guest of the first wave, never the special one. They are taken out of
-	 * {@code quiet}. A toast with nobody left to choose from has no entry.
-	 */
-	private static Map<Integer, Role> toasters(List<Role> quiet, Set<Integer> toasts, int[] starts,
-		@Nullable Guest special, Random random)
-	{
-		final Map<Integer, Role> toasters = new HashMap<>();
+		talk();
+		congratulate();
+		toasts(guests);
+		others();
+		if (starts.length == 0)
+		{
+			return Collections.emptyList();
+		}
+		final List<SpokenLine> script = new ArrayList<>();
 		for (int i = 0; i < starts.length; i++)
 		{
-			if (!toasts.contains(i))
+			// in a short party some of the second wave would speak before they are here
+			final int start = speakers[i].firstWave() ? starts[i] : Math.max(starts[i], speakers[i].arrives + Role.SEEN_AFTER);
+			script.add(new SpokenLine(speakers[i].number, texts[i], fx(texts[i], i), start,
+				Math.min(SpokenLine.TICKS, length - start), false));
+		}
+		script.sort(Comparator.comparingInt(line -> line.starts));
+		// whoever came first has the last word too
+		final int last = Math.max(FIRST_LINE + SpokenLine.TICKS, length - LAST_WORDS);
+		script.add(new SpokenLine(speakers[0].number, phrases.lastWords(), TextFx.RAINBOW, last,
+			length + Role.SEEN_AFTER - last, false));
+		return script;
+	}
+
+	private void say(int line, Role speaker, String text)
+	{
+		speakers[line] = speaker;
+		texts[line] = text;
+		quiet.remove(speaker);
+	}
+
+	/** One party in three has a talk, after the congratulations. */
+	private void talk()
+	{
+		if (random.nextInt(PARTIES_A_TALK) != 0)
+		{
+			return;
+		}
+		// its lines are the theme's own: they stand for the plain one and the cry
+		final List<Kind> besides = new ArrayList<>(musts);
+		besides.remove(Kind.PLAIN);
+		besides.remove(Kind.CRY);
+		for (final Talk talk : phrases.talks())
+		{
+			final int needed = CONGRATULATE + talk.lines.size() + besides.size();
+			final List<Role> cast = needed <= starts.length ? cast(talk) : Collections.emptyList();
+			if (cast.isEmpty())
 			{
 				continue;
 			}
-			final List<Role> could = new ArrayList<>(quiet);
-			could.removeIf(role -> !role.firstWave() || role.guest == special);
-			if (!could.isEmpty())
+			for (int i = 0; i < cast.size(); i++)
 			{
-				final Role toaster = speaker(could, starts[i], random);
-				toasters.put(i, toaster);
-				quiet.remove(toaster);
+				say(CONGRATULATE + i, cast.get(i), phrases.read(talk.lines.get(i)));
 			}
+			musts.retainAll(besides);
+			levelTold = talk.namesTheLevel();
+			return;
 		}
-		return toasters;
 	}
 
-	/** Everybody but the special guest, or everybody when there is nobody else. */
-	private static List<Role> others(List<Role> roles, @Nullable Guest special)
+	/** Who says each line of a talk, or nobody when one of them is not here. */
+	private List<Role> cast(Talk talk)
 	{
-		final List<Role> others = new ArrayList<>(roles);
-		others.removeIf(role -> role.guest == special);
-		return others.isEmpty() ? roles : others;
+		final Role[] cast = new Role[talk.who.size()];
+		final List<Role> free = firstWave();
+		for (int pass = 0; pass < 2; pass++)
+		{
+			for (int i = 0; i < cast.length; i++)
+			{
+				final int npc = talk.who.get(i);
+				// those the talk asks for by name first, then anybody
+				if (npc == Talk.ANYBODY != (pass == 1))
+				{
+					continue;
+				}
+				final List<Role> could = new ArrayList<>(free);
+				could.removeIf(role -> npc != Talk.ANYBODY && role.guest.npc() != npc);
+				if (could.isEmpty())
+				{
+					return Collections.emptyList();
+				}
+				cast[i] = speaker(could, starts[CONGRATULATE + i], random);
+				free.remove(cast[i]);
+			}
+		}
+		return List.of(cast);
+	}
+
+	/** The next to come after the first: the player's name, a "Gzzz" and the level once more, in any order. */
+	private void congratulate()
+	{
+		final List<Kind> kinds = new ArrayList<>(Arrays.asList(phrases.named() ? Kind.NAME : Kind.GZ, Kind.GZ, Kind.PLAIN));
+		final List<Kind> now = kinds.subList(0, Math.max(0, Math.min(CONGRATULATE, starts.length) - 1));
+		Collections.shuffle(now, random);
+		for (int i = 0; i < now.size(); i++)
+		{
+			final Role speaker = quiet.get(0);
+			say(1 + i, speaker, now.get(i) == Kind.NAME ? phrases.congrats() : now.get(i) == Kind.GZ ? phrases.gz()
+				: phrases.toast(speaker));
+		}
+	}
+
+	/** Those of a bigger party who name the level and the skill once more, spread over it. */
+	private void toasts(int guests)
+	{
+		final int lines = starts.length;
+		final int count = Math.min(lines, (guests + GUESTS_A_TOAST - 1) / GUESTS_A_TOAST);
+		for (int i = levelTold ? 3 : 2; i < count; i++)
+		{
+			final int from = i * lines / count;
+			final int to = (i + 1) * lines / count;
+			final List<Integer> free = free(from, from + Math.min(TOAST_BY, to - from));
+			final int line = free.get(random.nextInt(free.size()));
+			// the first wave has said it: these are for the second one
+			final List<Role> later = new ArrayList<>(quiet);
+			later.removeIf(Role::firstWave);
+			final Role speaker = speaker(later.isEmpty() ? quiet : later, starts[line], random);
+			say(line, speaker, phrases.toast(speaker));
+		}
+	}
+
+	/** Everybody else, in random order: at least one of every kind, then by weight. */
+	private void others()
+	{
+		final List<Integer> free = free(0, starts.length);
+		final List<Kind> kinds = Kind.mix(free.size(), musts, phrases.named(), random);
+		Collections.shuffle(kinds, random);
+		final Kind[] kindOf = new Kind[starts.length];
+		for (int i = 0; i < kinds.size(); i++)
+		{
+			kindOf[free.get(i)] = kinds.get(i);
+		}
+		free.sort(Comparator.comparingInt(line -> FIRST_PICK.indexOf(kindOf[line])));
+		for (final int line : free)
+		{
+			final Kind kind = kindOf[line];
+			final Role speaker = speaker(kind == Kind.SKILL || kind == Kind.NAME ? firstWave()
+				: kind == Kind.PLAIN ? phrases.freshest(quiet) : quiet, starts[line], random);
+			switch (kind)
+			{
+				case SKILL:
+					say(line, speaker, phrases.joke());
+					break;
+				case NAME:
+					say(line, speaker, phrases.call(speaker, false));
+					break;
+				case GZ:
+					say(line, speaker, phrases.gz());
+					break;
+				case CRY:
+					say(line, speaker, phrases.cry(speaker));
+					break;
+				default:
+					say(line, speaker, phrases.plain(speaker));
+					break;
+			}
+		}
+		inTime(free);
+	}
+
+	/** A guest of the second wave swaps with somebody who is here already and would speak later. */
+	private void inTime(List<Integer> lines)
+	{
+		Collections.sort(lines);
+		for (int i = 0; i < lines.size(); i++)
+		{
+			final int early = lines.get(i);
+			if (speakers[early].firstWave() || speakers[early].arrives + Role.SEEN_AFTER <= starts[early])
+			{
+				continue;
+			}
+			for (int k = lines.size() - 1; k > i; k--)
+			{
+				final int late = lines.get(k);
+				if (speakers[late].firstWave())
+				{
+					final Role speaker = speakers[late];
+					final String text = texts[late];
+					say(late, speakers[early], texts[early]);
+					say(early, speaker, text);
+					break;
+				}
+			}
+		}
+	}
+
+	/** The lines from {@code from} up to {@code to} that nobody says yet. */
+	private List<Integer> free(int from, int to)
+	{
+		final List<Integer> free = new ArrayList<>();
+		for (int i = from; i < to; i++)
+		{
+			if (texts[i] == null)
+			{
+				free.add(i);
+			}
+		}
+		return free;
+	}
+
+	/** Who of the first wave has said nothing yet, or everybody who has not when the first wave is done. */
+	private List<Role> firstWave()
+	{
+		final List<Role> first = new ArrayList<>(quiet);
+		first.removeIf(role -> !role.firstWave());
+		return first.isEmpty() ? new ArrayList<>(quiet) : first;
 	}
 
 	/** A random guest already seen, or the one who comes soonest. */
@@ -165,89 +343,17 @@ final class Speech
 		return seen.isEmpty() ? soonest : seen.get(random.nextInt(seen.size()));
 	}
 
-	/** The toasts this guest can give: the theme's, and its own lines that name both. */
-	private static List<String> toasts(Role role, Theme theme)
-	{
-		if (role.cape != null)
-		{
-			return Theme.TOASTS_AT_99;
-		}
-		final List<String> toasts = new ArrayList<>(theme.toasts());
-		for (final String line : role.guest.lines())
-		{
-			if (line.contains("{level}") && line.contains("{skill}") && !toasts.contains(line))
-			{
-				toasts.add(line);
-			}
-		}
-		return toasts;
-	}
-
-	private static List<String> lines(Role role, Theme theme, Random random)
-	{
-		final List<String> own = role.guest.lines();
-		if (role.cape != null)
-		{
-			return Theme.LINES_AT_99;
-		}
-		if (role.guest == theme.special())
-		{
-			return own;
-		}
-		return !own.isEmpty() && (theme.lines().isEmpty() || random.nextBoolean()) ? own : theme.lines();
-	}
-
-	/** One of these that nobody has said yet, or any of them when all have been said. */
-	private static String line(List<String> pool, Celebration what, Set<String> said, Random random)
-	{
-		final boolean noNext = what.level == 99 || what.level == 126;
-		final List<String> could = new ArrayList<>();
-		final List<String> fresh = new ArrayList<>();
-		for (final String line : pool)
-		{
-			if (noNext && line.contains("{next}"))
-			{
-				continue;
-			}
-			could.add(line);
-			if (!said.contains(line))
-			{
-				fresh.add(line);
-			}
-		}
-		final List<String> from = fresh.isEmpty() ? could : fresh;
-		return from.get(random.nextInt(from.size()));
-	}
-
-	/** "G" and 3 to 50 z's, another number each time, the way people really type it; a 99 is always shouted. */
-	static String wild(boolean big, Random random)
-	{
-		final int count = FEWEST_Z + random.nextInt(MOST_Z - FEWEST_Z + 1);
-		return "G" + (big || random.nextInt(3) == 0 ? "Z" : "z").repeat(count);
-	}
-
-	/** The line with the level and the skill put in. */
-	static String fill(String line, Skill skill, int level)
-	{
-		return line.replace("{level}", Integer.toString(level))
-			.replace("{skill}", skill.getName())
-			.replace("{SKILL}", skill.getName().toUpperCase(Locale.ROOT))
-			.replace("{next}", Integer.toString(level + 1));
-	}
-
-	/** The effect of a party's line number {@code number}; three lines always have their own. */
+	/** The effect of a party's line number {@code number}; the goblins' two colours are always their own. */
 	private static TextFx fx(String text, int number)
 	{
-		switch (text)
+		if (text.matches("RE+D!"))
 		{
-			case "RED!":
-				return TextFx.FLASH1;
-			case "GREEN!":
-				return TextFx.GLOW3;
-			case "NOT YET.":
-				return TextFx.YELLOW;
-			default:
-				return TextFx.ofLine(number);
+			return TextFx.FLASH1;
 		}
+		if (text.matches("GRE+N!"))
+		{
+			return TextFx.GLOW3;
+		}
+		return TextFx.ofLine(number);
 	}
 }

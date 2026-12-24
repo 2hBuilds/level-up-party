@@ -4,11 +4,13 @@ import java.awt.Color;
 
 /**
  * The game's own effects for the text over a head, letter by letter. {@code c} is the ticks since the line began
- * (0 to 149), {@code letter} the letter's place in the line. Only the rainbow is our own version.
+ * (0 to 149), {@code letter} the letter's place in the line. The rainbow is our own version, and so are the
+ * ones from {@link #GOLD} on: the looks of the big words of a 99, which {@link BigText} draws.
  */
 enum TextFx
 {
-	YELLOW, GLOW1, GLOW3, FLASH1, WAVE, WAVE2, RAINBOW;
+	YELLOW, GLOW1, GLOW3, FLASH1, WAVE, WAVE2, RAINBOW,
+	GOLD, FIRE, ICE, RUBY, EMERALD, SPECTRUM, DRAGONSTONE, PINK;
 
 	private static final int PLAIN = 0xFFFF00;
 	/** Who gets what: the party's first line glows, the second is plain, and round again after the eighth. */
@@ -20,9 +22,23 @@ enum TextFx
 		return IN_TURN[number % IN_TURN.length];
 	}
 
-	/** The colour of one letter, 0xRRGGBB. */
-	int colour(int c, int letter, int letters)
+	/** The look of a 99's big shout number {@code number}: everybody has another one, and gold comes first. */
+	static TextFx ofShout(int number)
 	{
+		return values()[GOLD.ordinal() + number % (values().length - GOLD.ordinal())];
+	}
+
+	/** Whether it is a look of the big words, which {@link BigText} draws. */
+	boolean big()
+	{
+		return compareTo(GOLD) >= 0;
+	}
+
+	/** The colour of one letter, 0xRRGGBB. */
+	int colour(int since, int letter, int letters)
+	{
+		// a line that stays longer glows from the start again
+		final int c = since % SpokenLine.TICKS;
 		switch (this)
 		{
 			case GLOW1:
@@ -38,6 +54,12 @@ enum TextFx
 			default:
 				return PLAIN;
 		}
+	}
+
+	/** Whether every letter has a colour or a place of its own; else a line can be drawn in one go. */
+	boolean byLetter()
+	{
+		return this == RAINBOW || this == WAVE || this == WAVE2;
 	}
 
 	/** How far right a letter is moved, in px. */

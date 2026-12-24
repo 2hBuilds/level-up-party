@@ -409,6 +409,49 @@ public class PartyFlowTest
 		assertEquals(registers, fake.registers);
 	}
 
+	/** Levels gained within seconds, as a beginner does: after the party that is on comes the newest one's, and no other. */
+	@Test
+	public void c10_quickLevelsSkipToTheNewest()
+	{
+		start();
+		levelUp(Skill.FLETCHING, 2);
+		tick();
+		frames(ALL_THERE);
+		assertEquals(8, bodies().size());
+		for (int level = 3; level <= 6; level++)
+		{
+			levelUp(Skill.FLETCHING, level);
+			tick();
+		}
+		assertSaid("2 Fletching", saidToTheEnd());
+
+		tick();
+		frames(ALL_THERE);
+		assertEquals(8, bodies().size());
+		assertSaid("6 Fletching", saidToTheEnd());
+
+		tick();
+		frames(ALL_THERE);
+		assertEquals("levels 3, 4 and 5 are skipped", 0, bodies().size());
+		assertNothingLeft();
+	}
+
+	/** A long party: when all have had their turn, everybody still has something to say. */
+	@Test
+	public void c11_nobodyFallsSilent()
+	{
+		settings.seconds = 20;
+		start();
+		levelUp(Skill.COOKING, 50);
+		tick();
+		frames(400);
+		for (int t = 400; t < 900; t += 25)
+		{
+			frames(25);
+			assertTrue("at " + t + ": " + said(), said().size() >= 6);
+		}
+	}
+
 	@Test
 	public void c5_theButtons() throws Exception
 	{
@@ -419,17 +462,27 @@ public class PartyFlowTest
 		assertEquals(Verdict.PARTY_ON, line());
 		frames(ALL_THERE);
 		assertEquals(8, bodies().size());
-		final int registers = fake.registers;
-		plugin.throwParty(true);
-		assertEquals("a party on: nothing", registers, fake.registers);
+		// pressed again with another number of guests: the party makes way for the new one
+		settings.guests = 3;
+		plugin.throwParty(false);
 		assertEquals(Verdict.PARTY_ON, line());
-		assertSaid("42 Cooking", saidToTheEnd());
+		assertEquals("the old guests are gone at once", 0, bodies().size());
+		frames(ALL_THERE);
+		assertEquals(3, bodies().size());
+		settings.guests = 8;
+		assertExample(saidToTheEnd());
 		assertNothingLeft();
 
 		fake.xp.put(Skill.FISHING, Experience.getXpForLevel(30) + 1);
 		report(Skill.FISHING);
-		plugin.throwParty(false);
-		assertSaid("30 Fishing", saidToTheEnd());
+		// any level and skill, another one each time, whatever the player has
+		final Set<String> examples = new HashSet<>();
+		for (int i = 0; i < 6; i++)
+		{
+			plugin.throwParty(false);
+			examples.add(assertExample(saidToTheEnd()));
+		}
+		assertTrue(examples.toString(), examples.size() >= 4);
 
 		plugin.throwParty(true);
 		frames(FIRST_WAVE_THERE);
@@ -893,6 +946,17 @@ public class PartyFlowTest
 		assertEquals(java.util.Collections.emptyList(), fake.violations);
 	}
 
+	/** The game writes a name with hard spaces; the guests say it with plain ones. */
+	@Test
+	public void c9_theGuestsSayThePlayersName()
+	{
+		when(fake.player.getName()).thenReturn("Two\u00a0Hander");
+		start();
+		plugin.throwParty(false);
+		final Set<String> said = saidToTheEnd();
+		assertSaid("Two Hander", said);
+	}
+
 	/** The lines drawn over heads now. */
 	private Set<String> said()
 	{
@@ -923,6 +987,16 @@ public class PartyFlowTest
 			all.addAll(said());
 		}
 		return all;
+	}
+
+	/** The level and the skill the party was for: any that can be gained, but no 99. */
+	private static String assertExample(Set<String> said)
+	{
+		final String last = said.stream().filter(line -> line.matches("Congrats on \\d+ \\w+!")).findFirst()
+			.orElseThrow(() -> new AssertionError("no level in " + said));
+		final int level = Integer.parseInt(last.replaceAll("\\D", ""));
+		assertTrue(last, level >= 2 && level <= 98);
+		return last;
 	}
 
 	private static void assertSaid(String words, Set<String> said)

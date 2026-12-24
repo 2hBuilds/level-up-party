@@ -41,7 +41,7 @@ public enum Dance
 		AnimationID.EMOTE_DANCE_SPIN, AnimationID.EMOTE_DANCE_SPIN, AnimationID.EMOTE_DANCE_SPIN,
 		AnimationID.EMOTE_JUMP_WITH_JOY, AnimationID.EMOTE_JUMP_WITH_JOY, AnimationID.EMOTE_JUMP_WITH_JOY),
 	/** One of the six above; it has no move of its own. */
-	SURPRISE_ME("Surprise me", 0);
+	SURPRISE_ME("Random", 0);
 
 	final int[] animations;
 	private final String words;
@@ -66,7 +66,7 @@ public enum Dance
 		return number * ticksApart;
 	}
 
-	/** The dance asked for, or for Surprise me one of the six that was not the last one. */
+	/** The dance asked for, or for Random one of the six that was not the last one. */
 	static Dance pick(Dance wanted, @Nullable Dance last, Random random)
 	{
 		if (wanted != SURPRISE_ME)

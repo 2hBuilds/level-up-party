@@ -1,45 +1,63 @@
 package com.levelupparty;
 
+import java.awt.BasicStroke;
+import java.awt.BorderLayout;
 import java.awt.Color;
 import java.awt.Cursor;
+import java.awt.Dimension;
 import java.awt.Graphics;
+import java.awt.Graphics2D;
 import java.awt.GridLayout;
+import java.awt.RenderingHints;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
 import java.util.EnumMap;
 import java.util.Locale;
 import java.util.Map;
 import java.util.function.Consumer;
+import javax.swing.BorderFactory;
 import javax.swing.ImageIcon;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
 import javax.swing.SwingConstants;
 import javax.swing.SwingUtilities;
-import net.runelite.client.ui.ColorScheme;
 import net.runelite.client.ui.FontManager;
 import net.runelite.client.util.ImageUtil;
 
-/** The sidebar's themes, two across: each one's picture over its words, the chosen one in an orange border. */
+/**
+ * The sidebar's themes as buttons, two across: each one's picture over its words, and Surprise me as a bar under them. The
+ * chosen one has a white border and a tick, and the one under the mouse is lit.
+ */
 final class ThemeGrid extends JPanel
 {
 	/** Between two tiles, across and down, in px. */
 	private static final int GAP = 7;
 	private static final int BORDER = 2;
-	private static final int WORDS_GAP = 3;
+	private static final int WORDS_GAP = 4;
+	private static final int UNDER_WORDS = 5;
+	private static final int BAR_HEIGHT = 28;
+	private static final int TICK = 16;
 
 	private final Map<Theme, Tile> tiles = new EnumMap<>(Theme.class);
 
 	/** @param onPick what a click on a theme does: writes the setting */
 	ThemeGrid(Consumer<Theme> onPick)
 	{
-		super(new GridLayout(0, 2, GAP, GAP));
+		super(new BorderLayout(0, GAP));
 		setOpaque(false);
+		final JPanel pictures = new JPanel(new GridLayout(0, 2, GAP, GAP));
+		pictures.setOpaque(false);
 		for (Theme theme : Theme.values())
 		{
 			final Tile tile = new Tile(theme, onPick);
 			tiles.put(theme, tile);
-			add(tile);
+			if (theme != Theme.SURPRISE_ME)
+			{
+				pictures.add(tile);
+			}
 		}
+		add(pictures, BorderLayout.CENTER);
+		add(tiles.get(Theme.SURPRISE_ME), BorderLayout.SOUTH);
 	}
 
 	/** Shows {@code theme} as the chosen one. */
@@ -55,15 +73,24 @@ final class ThemeGrid extends JPanel
 
 		Tile(Theme theme, Consumer<Theme> onPick)
 		{
-			super(theme.toString(), new ImageIcon(ImageUtil.loadImageResource(ThemeGrid.class,
-				"theme_" + theme.name().toLowerCase(Locale.ROOT) + ".png")), SwingConstants.CENTER);
+			super(theme.toString(), SwingConstants.CENTER);
 			setName(theme.name());
 			setFont(FontManager.getDefaultFont().deriveFont(12f));
-			setForeground(ColorScheme.LIGHT_GRAY_COLOR);
-			setVerticalAlignment(SwingConstants.TOP);
-			setVerticalTextPosition(SwingConstants.BOTTOM);
-			setHorizontalTextPosition(SwingConstants.CENTER);
-			setIconTextGap(WORDS_GAP);
+			setForeground(Color.WHITE);
+			if (theme == Theme.SURPRISE_ME)
+			{
+				setPreferredSize(new Dimension(getPreferredSize().width, BAR_HEIGHT));
+			}
+			else
+			{
+				setIcon(new ImageIcon(ImageUtil.loadImageResource(ThemeGrid.class,
+					"theme_" + theme.name().toLowerCase(Locale.ROOT) + ".png")));
+				setVerticalAlignment(SwingConstants.TOP);
+				setVerticalTextPosition(SwingConstants.BOTTOM);
+				setHorizontalTextPosition(SwingConstants.CENTER);
+				setIconTextGap(WORDS_GAP);
+				setBorder(BorderFactory.createEmptyBorder(0, 0, UNDER_WORDS, 0));
+			}
 			setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
 			addMouseListener(new MouseAdapter()
 			{
@@ -95,27 +122,39 @@ final class ThemeGrid extends JPanel
 		void setChosen(boolean chosen)
 		{
 			this.chosen = chosen;
-			setForeground(chosen ? Color.WHITE : ColorScheme.LIGHT_GRAY_COLOR);
 			repaint();
 		}
 
 		@Override
-		protected void paintComponent(Graphics g)
+		protected void paintComponent(Graphics graphics)
 		{
+			final Graphics2D g = (Graphics2D) graphics.create();
+			g.setColor(hovered ? Look.LIT : Look.BUTTON);
+			g.fillRect(0, 0, getWidth(), getHeight());
 			super.paintComponent(g);
-			if (!chosen && !hovered)
+			// over the picture's own edge, so a tile is as big with a wide border as with a thin one
+			g.setColor(chosen ? Color.WHITE : hovered ? Look.WORDS : Look.EDGE);
+			final int wide = chosen ? BORDER : 1;
+			for (int i = 0; i < wide; i++)
 			{
-				return;
+				g.drawRect(i, i, getWidth() - 1 - 2 * i, getHeight() - 1 - 2 * i);
 			}
-			// Over the picture's own edge, so a tile is as big with a border as without.
-			final int width = getIcon().getIconWidth();
-			final int height = getIcon().getIconHeight();
-			final int left = (getWidth() - width) / 2;
-			g.setColor(chosen ? ColorScheme.BRAND_ORANGE : ColorScheme.LIGHT_GRAY_COLOR);
-			g.fillRect(left, 0, width, BORDER);
-			g.fillRect(left, height - BORDER, width, BORDER);
-			g.fillRect(left, 0, BORDER, height);
-			g.fillRect(left + width - BORDER, 0, BORDER, height);
+			if (chosen)
+			{
+				tick(g, getWidth() - TICK - 5, 5);
+			}
+			g.dispose();
+		}
+
+		private static void tick(Graphics2D g, int x, int y)
+		{
+			g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+			g.setRenderingHint(RenderingHints.KEY_STROKE_CONTROL, RenderingHints.VALUE_STROKE_PURE);
+			g.setColor(Color.WHITE);
+			g.fillOval(x, y, TICK, TICK);
+			g.setColor(Look.ON_LIGHT);
+			g.setStroke(new BasicStroke(2f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
+			g.drawPolyline(new int[]{x + 4, x + 7, x + 12}, new int[]{y + 8, y + 11, y + 5}, 3);
 		}
 	}
 }

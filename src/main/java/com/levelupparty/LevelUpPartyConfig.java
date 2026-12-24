@@ -27,7 +27,9 @@ public interface LevelUpPartyConfig extends Config
 	String SPEECH = "speech";
 	String TEXT_EFFECTS = "textEffects";
 	String PAST_99 = "past99";
+	String SHOW_SIDEBAR = "showSidebar";
 	String SIDEBAR_ICON = "sidebarIcon";
+	String SIDEBAR_COIN = "sidebarIconCoin";
 
 	/** The shortest and the longest party, in seconds. */
 	int SHORTEST = 5;
@@ -41,7 +43,7 @@ public interface LevelUpPartyConfig extends Config
 	)
 	default Theme theme()
 	{
-		return Theme.HUMAN_PARTY;
+		return Theme.SURPRISE_ME;
 	}
 
 	@ConfigItem(
@@ -99,7 +101,7 @@ public interface LevelUpPartyConfig extends Config
 	)
 	default int seconds()
 	{
-		return 7;
+		return 5;
 	}
 
 	@ConfigItem(
@@ -157,16 +159,37 @@ public interface LevelUpPartyConfig extends Config
 		return false;
 	}
 
-	/** The sidebar button's picture: with the 2h coin (the default) or the plugin's picture alone. */
+	@ConfigItem(
+		keyName = SHOW_SIDEBAR,
+		name = "Show the sidebar button",
+		description = "When off, the button is hidden, and your parties go on with the settings you picked.",
+		position = 12
+	)
+	default boolean showSidebar()
+	{
+		return true;
+	}
+
 	@ConfigItem(
 		keyName = SIDEBAR_ICON,
 		name = "Sidebar icon",
 		description = "The picture on the sidebar button.",
-		position = 99
+		position = 98
 	)
 	default SidebarIcon sidebarIcon()
 	{
-		return SidebarIcon.WITH_COIN;
+		return SidebarIcon.GOBLIN;
+	}
+
+	@ConfigItem(
+		keyName = SIDEBAR_COIN,
+		name = "2h coin on the icon",
+		description = "Show the 2h coin on the sidebar icon.",
+		position = 99
+	)
+	default boolean sidebarIconCoin()
+	{
+		return true;
 	}
 
 	/** Which levels get a party. RuneLite stores the NAMES, so they are frozen at the first release. */
@@ -189,28 +212,23 @@ public interface LevelUpPartyConfig extends Config
 		}
 	}
 
-	/**
-	 * The sidebar icon's choices. RuneLite stores the enum NAMES, so they are frozen at first release: the plugin
-	 * changes only the words ("Goblin with 2h coin" / "Goblin only"), and a further designed picture is a further value.
-	 */
+	/** The pictures of the sidebar button. RuneLite stores the NAMES, so they are frozen at the first release. */
 	enum SidebarIcon
 	{
-		WITH_COIN("Goblin with 2h coin", true),
-		NO_COIN("Goblin only", false);
+		GOBLIN("Goblin"),
+		CHICKEN("Chicken"),
+		COW("Cow"),
+		PENGUIN("Penguin"),
+		SKELETON("Skeleton"),
+		PRESENT("Present"),
+		DANCE_FLOOR("Dance floor"),
+		SMOKE("Smoke");
 
 		private final String words;
-		private final boolean coin;
 
-		SidebarIcon(String words, boolean coin)
+		SidebarIcon(String words)
 		{
 			this.words = words;
-			this.coin = coin;
-		}
-
-		/** Whether the 2h coin is laid on top of the picture. */
-		boolean coin()
-		{
-			return coin;
 		}
 
 		@Override

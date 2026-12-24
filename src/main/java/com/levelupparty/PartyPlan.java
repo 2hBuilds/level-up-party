@@ -36,7 +36,7 @@ final class PartyPlan
 	 * there the effects are given out from the inside until the party is heavy enough.
 	 *
 	 * @param theme the theme already picked, never Surprise me
-	 * @param dance the dance already picked, never Surprise me
+	 * @param dance the dance already picked, never Random
 	 */
 	static List<Role> roles(Celebration what, Theme theme, Dance dance, int wanted, Spots spots, int cameraYaw,
 		Random random, Weights weights)
@@ -61,6 +61,12 @@ final class PartyPlan
 		}
 		guests.subList(come, guests.size()).clear();
 		tiles.subList(come, tiles.size()).clear();
+		if (!what.big)
+		{
+			// the first to come greets the player: not the same one every time
+			Collections.shuffle(guests.subList(0, Math.min(guests.size(),
+				Math.min(FIRST_WAVE, theme.cast().size()))), random);
+		}
 		final int effects = theme != Theme.HUMAN_PARTY || effect == 0 ? dancers : dancers + Math.max(0, left) / effect;
 		if (theme == Theme.GOBLIN_MOB)
 		{
@@ -77,7 +83,8 @@ final class PartyPlan
 			final boolean caped = what.big && (number < dancers || theme == Theme.HUMAN_PARTY);
 			final boolean isSpecial = special != null && number == guests.size() - 1;
 			roles.add(role(guests.get(number), number, arrives(number, isSpecial, what.big), tiles.get(number),
-				caped ? CapeEmote.of(what.skill) : null, caped && number < effects, dance));
+				caped ? CapeEmote.of(what.skill) : null, caped && number < effects, dance,
+				what.big && !isSpecial));
 		}
 		return roles;
 	}
@@ -97,7 +104,7 @@ final class PartyPlan
 	}
 
 	private static Role role(Guest guest, int number, int arrives, Spots.Tile tile, CapeEmote cape, boolean effect,
-		Dance dance)
+		Dance dance, boolean jumps)
 	{
 		final Move move;
 		final int offset;
@@ -117,7 +124,7 @@ final class PartyPlan
 			offset = dance.offset(number);
 		}
 		return new Role(guest, number, arrives, move, offset, cape, effect,
-			tile.dx * Moves.TILE, tile.dy * Moves.TILE);
+			tile.dx * Moves.TILE, tile.dy * Moves.TILE, jumps);
 	}
 
 	/**

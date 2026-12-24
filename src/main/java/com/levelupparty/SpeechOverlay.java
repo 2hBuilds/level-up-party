@@ -2,13 +2,16 @@ package com.levelupparty;
 
 import java.awt.Color;
 import java.awt.Dimension;
+import java.awt.Font;
 import java.awt.FontMetrics;
 import java.awt.Graphics2D;
 import java.awt.Rectangle;
 import java.awt.RenderingHints;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import net.runelite.api.Client;
 import net.runelite.api.Perspective;
 import net.runelite.api.Point;
@@ -55,11 +58,15 @@ final class SpeechOverlay extends Overlay
 	}
 
 	private static final int ABOVE_HEAD = 15;
+	/** The game's bold font at twice its size: every dot of it four. */
+	private static final Font LARGE = FontManager.getRunescapeBoldFont().deriveFont(32f);
 
 	private final Client client;
 	private List<SpokenLine> lines = Collections.emptyList();
 	private List<Speaker> speakers = Collections.emptyList();
 	private int tick;
+	/** The big words of this party, by their look and what they say. */
+	private final Map<String, BigText> big = new HashMap<>();
 
 	SpeechOverlay(Client client)
 	{
@@ -73,6 +80,7 @@ final class SpeechOverlay extends Overlay
 	{
 		lines = new ArrayList<>(said);
 		speakers = new ArrayList<>(who);
+		big.clear();
 		tick = 0;
 	}
 
@@ -86,6 +94,7 @@ final class SpeechOverlay extends Overlay
 	{
 		lines = Collections.emptyList();
 		speakers = Collections.emptyList();
+		big.clear();
 	}
 
 	@Override
@@ -95,13 +104,11 @@ final class SpeechOverlay extends Overlay
 		{
 			return null;
 		}
-		graphics.setFont(FontManager.getRunescapeBoldFont());
-		final FontMetrics metrics = graphics.getFontMetrics();
 		final List<Place> taken = new ArrayList<>();
 		for (final SpokenLine line : lines)
 		{
 			final int c = tick - line.starts;
-			if (c < 0 || c >= SpokenLine.TICKS || line.speaker < 0 || line.speaker >= speakers.size())
+			if (c < 0 || c >= line.ticks || line.speaker < 0 || line.speaker >= speakers.size())
 			{
 				continue;
 			}
@@ -114,12 +121,23 @@ final class SpeechOverlay extends Overlay
 			final Point at = above(speaker, speaker.top());
 			if (still != null && at != null)
 			{
+				final Font font = line.large ? LARGE : FontManager.getRunescapeBoldFont();
+				graphics.setFont(font);
+				final FontMetrics metrics = graphics.getFontMetrics();
 				final int width = metrics.stringWidth(line.text);
 				final Place place = new Place(new Rectangle(still.getX() - width / 2,
 					still.getY() - metrics.getHeight(), width, metrics.getHeight()), at.getX() - width / 2, at.getY());
 				makeRoom(place, taken);
 				taken.add(place);
-				draw(graphics, metrics, line, c, place);
+				if (line.fx.big())
+				{
+					big.computeIfAbsent(line.fx + line.text, key -> new BigText(line.text, font, line.fx))
+						.draw(graphics, c, place.x, place.y);
+				}
+				else
+				{
+					draw(graphics, metrics, line, c, place);
+				}
 			}
 		}
 		return null;
@@ -157,10 +175,16 @@ final class SpeechOverlay extends Overlay
 		// every black copy first, so that no shadow lies over a neighbour's letter
 		for (int pass = 0; pass < 2; pass++)
 		{
+			final int shadow = pass != 0 ? 0 : line.large ? 2 : 1;
+			if (!line.fx.byLetter())
+			{
+				graphics.setColor(pass == 0 ? Color.BLACK : new Color(line.fx.colour(c, 0, letters.length)));
+				graphics.drawChars(letters, 0, letters.length, place.x + shadow, place.y + shadow);
+				continue;
+			}
 			int x = place.x;
 			for (int i = 0; i < letters.length; i++)
 			{
-				final int shadow = pass == 0 ? 1 : 0;
 				graphics.setColor(pass == 0 ? Color.BLACK : new Color(line.fx.colour(c, i, letters.length)));
 				graphics.drawChars(letters, i, 1, x + line.fx.shiftX(c, i) + shadow,
 					place.y + line.fx.shiftY(c, i) + shadow);

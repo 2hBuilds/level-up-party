@@ -14,19 +14,23 @@ final class Guest
 	@Nullable
 	private final Move move;
 	private final List<String> lines;
+	private final List<String> cries;
+	private final List<String> calls;
 	private final boolean first;
 	private final int size;
 	private final int ambient;
 	private final int contrast;
 
-	private Guest(int npc, String name, int stand, @Nullable Move move, List<String> lines, boolean first, int size,
-		int ambient, int contrast)
+	private Guest(int npc, String name, int stand, @Nullable Move move, List<String> lines, List<String> cries,
+		List<String> calls, boolean first, int size, int ambient, int contrast)
 	{
 		this.npc = npc;
 		this.name = name;
 		this.stand = stand;
 		this.move = move;
 		this.lines = lines;
+		this.cries = cries;
+		this.calls = calls;
 		this.first = first;
 		this.size = size;
 		this.ambient = ambient;
@@ -40,26 +44,40 @@ final class Guest
 	 */
 	static Guest of(int npc, String name, int stand, @Nullable Move move, String... lines)
 	{
-		return new Guest(npc, name, stand, move, Collections.unmodifiableList(Arrays.asList(lines.clone())), false, 100,
-			0, 0);
+		return new Guest(npc, name, stand, move, Collections.unmodifiableList(Arrays.asList(lines.clone())),
+			Collections.emptyList(), Collections.emptyList(), false, 100, 0, 0);
+	}
+
+	/** The same guest with cries of its own, see {@link Cry}; one without says the theme's. */
+	Guest cries(String... own)
+	{
+		return new Guest(npc, name, stand, move, lines, Collections.unmodifiableList(Arrays.asList(own.clone())), calls,
+			first, size, ambient, contrast);
+	}
+
+	/** The same guest with its own ways to say the player's name; one without uses the theme's. */
+	Guest calls(String... own)
+	{
+		return new Guest(npc, name, stand, move, lines, cries, Collections.unmodifiableList(Arrays.asList(own.clone())),
+			first, size, ambient, contrast);
 	}
 
 	/** The same guest, one that always comes when there is room. */
 	Guest comesFirst()
 	{
-		return new Guest(npc, name, stand, move, lines, true, size, ambient, contrast);
+		return new Guest(npc, name, stand, move, lines, cries, calls, true, size, ambient, contrast);
 	}
 
 	/** The same guest at another size, in per cent of the NPC's own. */
 	Guest sized(int percent)
 	{
-		return new Guest(npc, name, stand, move, lines, first, percent, ambient, contrast);
+		return new Guest(npc, name, stand, move, lines, cries, calls, first, percent, ambient, contrast);
 	}
 
 	/** The same guest with the extra light the game gives this NPC, which the client does not tell us either. */
 	Guest lit(int moreAmbient, int moreContrast)
 	{
-		return new Guest(npc, name, stand, move, lines, first, size, moreAmbient, moreContrast);
+		return new Guest(npc, name, stand, move, lines, cries, calls, first, size, moreAmbient, moreContrast);
 	}
 
 	int npc()
@@ -81,6 +99,16 @@ final class Guest
 	List<String> lines()
 	{
 		return lines;
+	}
+
+	List<String> cries()
+	{
+		return cries;
+	}
+
+	List<String> calls()
+	{
+		return calls;
 	}
 
 	boolean isFirst()

@@ -47,7 +47,9 @@ public class LevelUpPartyPluginFlowTest
 	/** Set, the client thread only collects its tasks here; else it runs each at once. */
 	private List<Runnable> collected;
 	/** What the config answers for the "Sidebar icon" setting. */
-	private LevelUpPartyConfig.SidebarIcon chosen = LevelUpPartyConfig.SidebarIcon.WITH_COIN;
+	private LevelUpPartyConfig.SidebarIcon chosen = LevelUpPartyConfig.SidebarIcon.GOBLIN;
+	/** And for the coin on it. */
+	private boolean coin = true;
 	private final LevelUpPartyConfig config = new LevelUpPartyConfig()
 	{
 		@Override
@@ -55,7 +57,21 @@ public class LevelUpPartyPluginFlowTest
 		{
 			return chosen;
 		}
+
+		@Override
+		public boolean sidebarIconCoin()
+		{
+			return coin;
+		}
+
+		@Override
+		public boolean showSidebar()
+		{
+			return shown;
+		}
 	};
+	/** What the config answers for "Show the sidebar button". */
+	private boolean shown = true;
 
 	@Before
 	public void setUp()
@@ -148,9 +164,21 @@ public class LevelUpPartyPluginFlowTest
 	private void changeIcon(LevelUpPartyConfig.SidebarIcon value) throws InterruptedException
 	{
 		chosen = value;
+		changed(LevelUpPartyConfig.SIDEBAR_ICON);
+	}
+
+	/** The same for "Show the sidebar button". */
+	private void showSidebar(boolean value) throws InterruptedException
+	{
+		shown = value;
+		changed(LevelUpPartyConfig.SHOW_SIDEBAR);
+	}
+
+	private void changed(String key) throws InterruptedException
+	{
 		final ConfigChanged event = new ConfigChanged();
 		event.setGroup(LevelUpPartyConfig.GROUP);
-		event.setKey(LevelUpPartyConfig.SIDEBAR_ICON);
+		event.setKey(key);
 		final CountDownLatch done = new CountDownLatch(1);
 		SwingUtilities.invokeLater(() ->
 		{
@@ -172,7 +200,7 @@ public class LevelUpPartyPluginFlowTest
 		verify(clientToolbar).addNavigation(added.capture());
 		final NavigationButton first = added.getValue();
 
-		changeIcon(LevelUpPartyConfig.SidebarIcon.NO_COIN);
+		changeIcon(LevelUpPartyConfig.SidebarIcon.SKELETON);
 		verify(clientToolbar).removeNavigation(first);
 		final ArgumentCaptor<NavigationButton> again = ArgumentCaptor.forClass(NavigationButton.class);
 		verify(clientToolbar, times(2)).addNavigation(again.capture());
@@ -187,10 +215,20 @@ public class LevelUpPartyPluginFlowTest
 	}
 
 	@Test
+	public void theCoinAloneSwapsTheButtonToo() throws InterruptedException
+	{
+		plugin.startUp();
+		coin = false;
+		changed(LevelUpPartyConfig.SIDEBAR_COIN);
+		verify(clientToolbar, times(2)).addNavigation(any(NavigationButton.class));
+		verify(clientToolbar, times(1)).removeNavigation(any(NavigationButton.class));
+	}
+
+	@Test
 	public void theSameChoiceAgainChangesNothing() throws InterruptedException
 	{
 		plugin.startUp();
-		changeIcon(LevelUpPartyConfig.SidebarIcon.WITH_COIN);
+		changeIcon(LevelUpPartyConfig.SidebarIcon.GOBLIN);
 		verify(clientToolbar, times(1)).addNavigation(any(NavigationButton.class));
 		verify(clientToolbar, never()).removeNavigation(any(NavigationButton.class));
 	}
@@ -200,7 +238,7 @@ public class LevelUpPartyPluginFlowTest
 	{
 		plugin.startUp();
 		plugin.shutDown();
-		changeIcon(LevelUpPartyConfig.SidebarIcon.NO_COIN);
+		changeIcon(LevelUpPartyConfig.SidebarIcon.SKELETON);
 		verify(clientToolbar, times(1)).addNavigation(any(NavigationButton.class));
 		verify(clientToolbar, times(1)).removeNavigation(any(NavigationButton.class));
 	}
@@ -208,11 +246,11 @@ public class LevelUpPartyPluginFlowTest
 	@Test
 	public void startingWithTheCoinlessChoiceAddsTheCoinlessButton()
 	{
-		chosen = LevelUpPartyConfig.SidebarIcon.NO_COIN;
+		coin = false;
 		plugin.startUp();
 		final ArgumentCaptor<NavigationButton> added = ArgumentCaptor.forClass(NavigationButton.class);
 		verify(clientToolbar).addNavigation(added.capture());
-		final BufferedImage expected = NavIcon.create(LevelUpPartyConfig.SidebarIcon.NO_COIN);
+		final BufferedImage expected = NavIcon.create(LevelUpPartyConfig.SidebarIcon.GOBLIN, false);
 		final BufferedImage icon = added.getValue().getIcon();
 		for (int y = 0; y < NavIcon.SIZE; y++)
 		{
@@ -221,6 +259,43 @@ public class LevelUpPartyPluginFlowTest
 				assertEquals("pixel " + x + "," + y, expected.getRGB(x, y), icon.getRGB(x, y));
 			}
 		}
+	}
+
+	/** The user, 2026-12-24: the sidebar can be hidden, the plugin works on, and it comes back with the settings as they are. */
+	@Test
+	public void theButtonCanBeHiddenAndComesBackWithTheSamePanel() throws InterruptedException
+	{
+		plugin.startUp();
+		final ArgumentCaptor<NavigationButton> added = ArgumentCaptor.forClass(NavigationButton.class);
+		verify(clientToolbar).addNavigation(added.capture());
+		showSidebar(false);
+		verify(clientToolbar).removeNavigation(added.getValue());
+		verify(overlayManager, never()).remove(any(Overlay.class));
+
+		// another picture while it is hidden touches nothing, and is on the button when it comes back
+		changeIcon(LevelUpPartyConfig.SidebarIcon.SKELETON);
+		verify(clientToolbar, times(1)).addNavigation(any(NavigationButton.class));
+		verify(clientToolbar, times(1)).removeNavigation(any(NavigationButton.class));
+		showSidebar(true);
+		final ArgumentCaptor<NavigationButton> again = ArgumentCaptor.forClass(NavigationButton.class);
+		verify(clientToolbar, times(2)).addNavigation(again.capture());
+		final NavigationButton back = again.getAllValues().get(1);
+		assertSame(added.getValue().getPanel(), back.getPanel());
+		assertEquals(NavIcon.create(LevelUpPartyConfig.SidebarIcon.SKELETON, true).getRGB(9, 9), back.getIcon().getRGB(9, 9));
+
+		plugin.shutDown();
+		verify(clientToolbar).removeNavigation(back);
+	}
+
+	@Test
+	public void hiddenFromTheStartItIsNeverAdded()
+	{
+		shown = false;
+		plugin.startUp();
+		verify(overlayManager).add(any(Overlay.class));
+		plugin.shutDown();
+		verify(clientToolbar, never()).addNavigation(any(NavigationButton.class));
+		verify(clientToolbar, never()).removeNavigation(any(NavigationButton.class));
 	}
 
 	@Test

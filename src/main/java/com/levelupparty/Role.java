@@ -38,9 +38,11 @@ final class Role
 	/** Where it stands, from the middle of the player's tile, in units of which 128 are a tile: east and north. */
 	final int east;
 	final int north;
+	/** Whether it is one of the crowd of a huge party, which jumps and shouts together; see {@link Frenzy}. */
+	final boolean jumps;
 
 	Role(Guest guest, int number, int arrives, Move move, int offset, @Nullable CapeEmote cape, boolean effect,
-		int east, int north)
+		int east, int north, boolean jumps)
 	{
 		this.guest = guest;
 		this.number = number;
@@ -51,6 +53,7 @@ final class Role
 		this.effect = effect;
 		this.east = east;
 		this.north = north;
+		this.jumps = jumps;
 	}
 
 	/** Whether this guest has come before the plugin looks. */

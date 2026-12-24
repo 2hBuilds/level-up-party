@@ -8,6 +8,7 @@ import static org.junit.Assert.assertTrue;
 import java.awt.Color;
 import java.awt.Component;
 import java.awt.Container;
+import java.awt.Cursor;
 import java.awt.Graphics2D;
 import java.awt.Rectangle;
 import java.awt.event.MouseEvent;
@@ -19,18 +20,19 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import javax.swing.AbstractButton;
-import javax.swing.JButton;
 import javax.swing.JCheckBoxMenuItem;
 import javax.swing.JComboBox;
 import javax.swing.JComponent;
 import javax.swing.JLabel;
+import javax.swing.JMenu;
+import javax.swing.JMenuItem;
 import javax.swing.JPanel;
 import javax.swing.JSlider;
 import javax.swing.JTextField;
+import javax.swing.JToggleButton;
 import javax.swing.SwingUtilities;
 import javax.swing.event.PopupMenuEvent;
 import javax.swing.event.PopupMenuListener;
-import net.runelite.client.ui.ColorScheme;
 import net.runelite.client.ui.PluginPanel;
 import net.runelite.client.ui.laf.RuneLiteLAF;
 import org.junit.BeforeClass;
@@ -124,6 +126,12 @@ public class LevelUpPartyPanelTest
 		public SidebarIcon sidebarIcon()
 		{
 			return get(SIDEBAR_ICON, LevelUpPartyConfig.super.sidebarIcon());
+		}
+
+		@Override
+		public boolean sidebarIconCoin()
+		{
+			return get(SIDEBAR_COIN, LevelUpPartyConfig.super.sidebarIconCoin());
 		}
 	}
 
@@ -293,7 +301,7 @@ public class LevelUpPartyPanelTest
 		return new SimpleEntry<>(key, value);
 	}
 
-	/** Whether a tile is painted as the chosen one: white words and the orange edge. */
+	/** Whether a tile is painted as the chosen one: the white edge, and a tick at the top right. */
 	private static boolean chosen(Sidebar s, Theme theme)
 	{
 		final JLabel tile = named(s.panel, JLabel.class, theme.name());
@@ -301,10 +309,10 @@ public class LevelUpPartyPanelTest
 		final Graphics2D g = image.createGraphics();
 		tile.paint(g);
 		g.dispose();
-		final boolean orange = image.getRGB((tile.getWidth() - tile.getIcon().getIconWidth()) / 2, 0)
-			== ColorScheme.BRAND_ORANGE.getRGB();
-		assertEquals("the border and the words of " + theme, orange, Color.WHITE.equals(tile.getForeground()));
-		return orange;
+		final boolean edge = image.getRGB(0, 0) == Color.WHITE.getRGB();
+		assertEquals("the border and the tick of " + theme, edge,
+			image.getRGB(tile.getWidth() - 13, 7) == Color.WHITE.getRGB());
+		return edge;
 	}
 
 	private static void checkNothingCut(Sidebar s, String state)
@@ -312,7 +320,13 @@ public class LevelUpPartyPanelTest
 		s.layOut();
 		final List<Component> parts = new ArrayList<>();
 		parts.addAll(all(s.panel, JLabel.class));
-		parts.addAll(all(s.panel, JButton.class));
+		for (AbstractButton button : all(s.panel, AbstractButton.class))
+		{
+			final int words = button.getFontMetrics(button.getFont()).stringWidth(button.getText());
+			assertTrue(state + ": " + button.getText() + " needs " + words + " px of " + button.getWidth(),
+				words + 12 <= button.getWidth());
+			assertEquals("looks as if it can be clicked", Cursor.HAND_CURSOR, button.getCursor().getType());
+		}
 		parts.addAll(all(s.panel, JComboBox.class));
 		parts.addAll(all(s.panel, JTextField.class));
 		for (Component part : parts)
@@ -397,10 +411,9 @@ public class LevelUpPartyPanelTest
 		{
 			final Sidebar s = new Sidebar();
 			s.layOut();
-			// The default last, so that every click changes the theme.
-			final List<Theme> order = new ArrayList<>(Arrays.asList(Theme.values()));
-			order.add(order.remove(0));
-			for (Theme theme : order)
+			// The default is the last of them, so every click changes the theme.
+			assertEquals(Theme.values()[Theme.values().length - 1], s.settings.theme());
+			for (Theme theme : Theme.values())
 			{
 				final JLabel tile = named(s.panel, JLabel.class, theme.name());
 				s.writes.clear();
@@ -433,20 +446,20 @@ public class LevelUpPartyPanelTest
 			values.put(LevelUpPartyConfig.SPEECH, false);
 			values.put(LevelUpPartyConfig.TEXT_EFFECTS, false);
 			values.put(LevelUpPartyConfig.PAST_99, true);
-			values.put(LevelUpPartyConfig.SIDEBAR_ICON, LevelUpPartyConfig.SidebarIcon.NO_COIN);
+			values.put(LevelUpPartyConfig.SIDEBAR_ICON, LevelUpPartyConfig.SidebarIcon.PENGUIN);
 			s.panel.refresh();
 			s.layOut();
 
 			assertTrue(chosen(s, Theme.GOBLIN_MOB));
 			assertFalse(chosen(s, Theme.HUMAN_PARTY));
 			assertEquals(Dance.TWIRL, named(s.panel, JComboBox.class, LevelUpPartyConfig.DANCE).getSelectedItem());
-			assertEquals(LevelUpPartyConfig.When.LEVELS_I_PICK,
-				named(s.panel, JComboBox.class, LevelUpPartyConfig.WHEN).getSelectedItem());
+			assertTrue(named(s.panel, JToggleButton.class, "LEVELS_I_PICK").isSelected());
+			assertFalse(named(s.panel, JToggleButton.class, "EVERY_LEVEL").isSelected());
 			assertEquals("12, 34", named(s.panel, JTextField.class, LevelUpPartyConfig.LEVELS).getText());
 			assertEquals(17, named(s.panel, JSlider.class, LevelUpPartyConfig.GUESTS).getValue());
 			assertEquals(6, named(s.panel, JSlider.class, LevelUpPartyConfig.SECONDS).getValue());
-			assertNotNull(label(s.panel, "Guests 17"));
-			assertNotNull(label(s.panel, "Length 6 s"));
+			assertNotNull(label(s.panel, "17"));
+			assertNotNull(label(s.panel, "6 seconds"));
 			assertFalse(rowShown(s, JComboBox.class, LevelUpPartyConfig.DANCE));
 			assertTrue(rowShown(s, JTextField.class, LevelUpPartyConfig.LEVELS));
 			assertFalse(tick(s, LevelUpPartyConfig.HUGE_AT_99).isSelected());
@@ -454,7 +467,7 @@ public class LevelUpPartyPanelTest
 			assertFalse(tick(s, LevelUpPartyConfig.SPEECH).isSelected());
 			assertFalse(tick(s, LevelUpPartyConfig.TEXT_EFFECTS).isSelected());
 			assertTrue(tick(s, LevelUpPartyConfig.PAST_99).isSelected());
-			assertNotNull(button(s.panel.menu, "Sidebar icon: Goblin only"));
+			assertNotNull(button(s.panel.menu, "Sidebar icon: Penguin"));
 			assertEquals(new ArrayList<>(), s.writes);
 		});
 	}
@@ -489,10 +502,50 @@ public class LevelUpPartyPanelTest
 			final int levelsRow = named(s.panel, JTextField.class, LevelUpPartyConfig.LEVELS).getParent().getHeight();
 			s.settings.values.put(LevelUpPartyConfig.THEME, Theme.GOBLIN_MOB);
 			s.panel.refresh();
-			assertEquals(both - danceRow - 6, s.panel.getPreferredSize().height);
+			assertEquals(both - danceRow - 12, s.panel.getPreferredSize().height);
 			s.settings.values.put(LevelUpPartyConfig.WHEN, LevelUpPartyConfig.When.EVERY_LEVEL);
 			s.panel.refresh();
-			assertEquals(both - danceRow - levelsRow - 12, s.panel.getPreferredSize().height);
+			assertEquals(both - danceRow - levelsRow - 18, s.panel.getPreferredSize().height);
+		});
+	}
+
+	/** The two buttons for which levels get a party. */
+	@Test
+	public void d8_everyLevelOrMyOwn() throws Exception
+	{
+		onSwing(() ->
+		{
+			final Sidebar s = new Sidebar();
+			named(s.panel, JToggleButton.class, "LEVELS_I_PICK").doClick(0);
+			assertEquals(Arrays.asList(write(LevelUpPartyConfig.WHEN, LevelUpPartyConfig.When.LEVELS_I_PICK)), s.writes);
+			assertTrue(rowShown(s, JTextField.class, LevelUpPartyConfig.LEVELS));
+			named(s.panel, JToggleButton.class, "EVERY_LEVEL").doClick(0);
+			assertEquals(write(LevelUpPartyConfig.WHEN, LevelUpPartyConfig.When.EVERY_LEVEL), s.writes.get(1));
+			assertFalse(rowShown(s, JTextField.class, LevelUpPartyConfig.LEVELS));
+		});
+	}
+
+	/** The reset is the last thing in the sidebar, whether the player's own levels are shown or not. */
+	@Test
+	public void d9_theResetIsAtTheBottom() throws Exception
+	{
+		onSwing(() ->
+		{
+			final Sidebar s = new Sidebar();
+			for (LevelUpPartyConfig.When when : LevelUpPartyConfig.When.values())
+			{
+				s.settings.values.put(LevelUpPartyConfig.WHEN, when);
+				s.panel.refresh();
+				s.layOut();
+				final AbstractButton reset = button(s.panel, LevelUpPartyPanel.RESET_TEXT);
+				final int top = SwingUtilities.convertPoint(reset, 0, 0, s.panel).y;
+				for (JComponent part : Arrays.asList(named(s.panel, JToggleButton.class, "EVERY_LEVEL"),
+					named(s.panel, JTextField.class, LevelUpPartyConfig.LEVELS), label(s.panel, "Only these levels get a party.")))
+				{
+					assertTrue(when + ": " + part.getName(), !shown(part, s.panel)
+						|| SwingUtilities.convertPoint(part, 0, part.getHeight(), s.panel).y <= top);
+				}
+			}
 		});
 	}
 
@@ -502,8 +555,8 @@ public class LevelUpPartyPanelTest
 		onSwing(() ->
 		{
 			final Sidebar s = new Sidebar();
-			drag(s, LevelUpPartyConfig.GUESTS, 13, "Guests 13", "Guests 8");
-			drag(s, LevelUpPartyConfig.SECONDS, 17, "Length 17 s", "Length 7 s");
+			drag(s, LevelUpPartyConfig.GUESTS, 13, "13", "8");
+			drag(s, LevelUpPartyConfig.SECONDS, 17, "17 seconds", "5 seconds");
 		});
 	}
 
@@ -619,6 +672,58 @@ public class LevelUpPartyPanelTest
 		});
 	}
 
+	/** The icon menu: the coin's switch first, then the pictures, and their rows show the coin only while it is on. */
+	@Test
+	public void d11_theIconMenu() throws Exception
+	{
+		onSwing(() ->
+		{
+			final Sidebar s = new Sidebar();
+			final JMenu icons = (JMenu) button(s.panel.menu, "Sidebar icon: Goblin");
+			assertEquals(LevelUpPartyConfig.SidebarIcon.values().length + 1, icons.getItemCount());
+			assertTrue(icons.getItem(0).isSelected());
+			icons.getItem(3).doClick(0);
+			assertEquals(write(LevelUpPartyConfig.SIDEBAR_ICON, LevelUpPartyConfig.SidebarIcon.COW), s.writes.get(0));
+			assertEquals("Sidebar icon: Cow", icons.getText());
+
+			final int[] withCoin = corner(icons.getItem(1));
+			icons.getItem(0).doClick(0);
+			assertEquals(write(LevelUpPartyConfig.SIDEBAR_COIN, false), s.writes.get(1));
+			assertFalse(Arrays.equals(withCoin, corner(icons.getItem(1))));
+			icons.getItem(0).doClick(0);
+			assertTrue(Arrays.equals(withCoin, corner(icons.getItem(1))));
+		});
+	}
+
+	/** The pixels of a row's picture where the coin lies. */
+	private static int[] corner(JMenuItem row)
+	{
+		row.setSize(row.getPreferredSize());
+		final BufferedImage image = new BufferedImage(row.getWidth(), row.getHeight(), BufferedImage.TYPE_INT_ARGB);
+		final Graphics2D graphics = image.createGraphics();
+		row.paint(graphics);
+		graphics.dispose();
+		return image.getRGB(row.getWidth() - row.getInsets().right - 16, (row.getHeight() - 16) / 2, 9, 9, null, 0, 9);
+	}
+
+	/** The menu's last row but one hides the sidebar button, but asks first and says where to find it again. */
+	@Test
+	public void d10_hidingTheSidebar() throws Exception
+	{
+		onSwing(() ->
+		{
+			final Sidebar s = new Sidebar();
+			final boolean[] answer = {false};
+			s.panel.hideQuestion = () -> answer[0];
+			button(s.panel.menu, LevelUpPartyPanel.HIDE_TEXT).doClick(0);
+			assertEquals(new ArrayList<>(), s.writes);
+			answer[0] = true;
+			button(s.panel.menu, LevelUpPartyPanel.HIDE_TEXT).doClick(0);
+			assertEquals(write(LevelUpPartyConfig.SHOW_SIDEBAR, false), s.writes.get(0));
+			assertTrue(LevelUpPartyPanel.HIDE_ASK.contains("\"Show the sidebar button\""));
+		});
+	}
+
 	@Test
 	public void d7_theButtons() throws Exception
 	{
@@ -632,6 +737,8 @@ public class LevelUpPartyPanelTest
 
 			button(s.panel.menu, LevelUpPartyPanel.RESET_TEXT).doClick(0);
 			assertEquals(1, s.resets);
+			button(s.panel, LevelUpPartyPanel.RESET_TEXT).doClick(0);
+			assertEquals(2, s.resets);
 
 			openOffScreen(s);
 			button(s.panel.menu, LevelUpPartyPanel.OK_TEXT).doClick(0);

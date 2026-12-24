@@ -30,7 +30,7 @@ public class TextFxTest
 		final Celebration what = new Celebration(Skill.FISHING, 50, false);
 		final List<Role> roles = PartyPlan.roles(what, Theme.GOBLIN_MOB, Dance.JIG, 30, Fixtures.open(), 0, random,
 			Fixtures.WEIGHTS);
-		final List<SpokenLine> script = Speech.script(roles, Theme.GOBLIN_MOB, what, 1500, false, random);
+		final List<SpokenLine> script = Speech.script(roles, Theme.GOBLIN_MOB, what, null, 1500, false, new Heard(), random);
 		assertFalse(script.isEmpty());
 		for (final SpokenLine line : script)
 		{

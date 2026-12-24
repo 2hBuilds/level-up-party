@@ -9,7 +9,7 @@ final class Moves
 	/** One tile, in the scene's units. */
 	static final int TILE = 128;
 
-	private static final int FULL_TURN = 2048;
+	static final int FULL_TURN = 2048;
 	/** Angle units in one radian. */
 	private static final double UNITS_PER_RADIAN = 325.949;
 	private static final int HOP_HEIGHT = 45;

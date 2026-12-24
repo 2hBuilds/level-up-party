@@ -3,6 +3,7 @@ package com.levelupparty;
 import java.awt.BorderLayout;
 import java.awt.Color;
 import java.awt.Component;
+import java.awt.Cursor;
 import java.awt.Dimension;
 import java.awt.Font;
 import java.awt.GridBagConstraints;
@@ -10,24 +11,32 @@ import java.awt.GridBagLayout;
 import java.awt.GridLayout;
 import java.awt.Insets;
 import java.awt.event.MouseEvent;
+import java.awt.image.BufferedImage;
 import java.util.ArrayList;
+import java.util.EnumMap;
 import java.util.List;
+import java.util.Map;
 import java.util.function.BiConsumer;
+import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import java.util.function.IntFunction;
 import java.util.function.IntSupplier;
 import java.util.function.Supplier;
 import javax.swing.Box;
 import javax.swing.BoxLayout;
+import javax.swing.ButtonGroup;
 import javax.swing.JButton;
 import javax.swing.JCheckBoxMenuItem;
 import javax.swing.JComboBox;
 import javax.swing.JComponent;
 import javax.swing.JLabel;
+import javax.swing.JMenuItem;
+import javax.swing.JOptionPane;
 import javax.swing.JPanel;
 import javax.swing.JPopupMenu;
 import javax.swing.JSlider;
 import javax.swing.JTextField;
+import javax.swing.JToggleButton;
 import javax.swing.SwingConstants;
 import javax.swing.SwingUtilities;
 import javax.swing.border.EmptyBorder;
@@ -41,8 +50,9 @@ import net.runelite.client.ui.PluginPanel;
 import net.runelite.client.util.LinkBrowser;
 
 /**
- * The sidebar panel: the message card, whose top row ends with the support pair; the two party buttons; the themes;
- * the party's settings; and the settings menu the settings icon opens (STANDARD A4 and A5).
+ * The sidebar panel, made for somebody who opens it for the first time: the message card, whose top row ends with the
+ * support pair; a big button to see a party now; and below it what can be chosen, one thing under another, each under its
+ * name. The rest is in the settings menu the settings icon opens (STANDARD A4 and A5).
  */
 public class LevelUpPartyPanel extends PluginPanel
 {
@@ -52,21 +62,33 @@ public class LevelUpPartyPanel extends PluginPanel
 	/** The menu's rows. */
 	static final String RESET_TEXT = "Reset to default";
 	static final String OK_TEXT = "OK";
+	static final String HIDE_TEXT = "Hide the sidebar button...";
+
+	/** What the player is asked before the button goes: where to find it again. */
+	static final String HIDE_ASK = "This hides Level Up Party's button in the sidebar.\n"
+		+ "Your parties go on with the settings you picked.\n\n"
+		+ "To show it again, open RuneLite's settings, find 2h Level Up Party\n"
+		+ "and turn on \"Show the sidebar button\".";
 
 	/** The two buttons' words. */
 	private static final String PARTY_TEXT = "Throw a party";
 	private static final String BIG_PARTY_TEXT = "Throw a 99 party";
 
-	/** Between the blocks, between the rows of the last one, and between the two buttons, in px. */
-	private static final int BLOCK_GAP = 10;
+	/** Under them, for whoever sees them for the first time. */
+	private static final String HINT = "Try it now. Only you can see it.";
+	private static final String LEVELS_HINT = "Only these levels get a party.";
+
+	/** Between the blocks, between the parts of one, and between two buttons side by side, in px. */
+	private static final int BLOCK_GAP = 12;
 	private static final int ROW_GAP = 6;
 	private static final int BUTTON_GAP = 7;
-	/** A settings row: the name's column and the control beside it, together the sidebar's 213 px. */
-	private static final int NAME_WIDTH = 70;
-	private static final int CONTROL_WIDTH = 143;
-	/** The sliders in grey: the chosen theme is the view's one orange thing. */
-	private static final String SLIDER_STYLE = "trackValueColor: #a5a5a5; thumbColor: #a5a5a5; hoverThumbColor: #ffffff;"
-		+ " pressedThumbColor: #ffffff; focusedColor: #a5a5a500";
+	private static final int FIRST_HEIGHT = 38;
+	private static final int CONTROL_HEIGHT = 28;
+	private static final String LIST_STYLE = "arc: 4; focusWidth: 0; borderColor: #5a5a5a; buttonBackground: #373737;"
+		+ " buttonArrowColor: #ffffff; buttonHoverArrowColor: #ffffff";
+	/** The sliders in grey: the first button is the view's one orange thing. */
+	private static final String SLIDER_STYLE = "trackWidth: 4; thumbSize: 14,14; trackColor: #5a5a5a; trackValueColor: #dcdcdc; thumbColor: #ffffff;"
+		+ " hoverThumbColor: #ffffff; pressedThumbColor: #ffffff; focusedColor: #ffffff00";
 	/** The card's padding, in px. */
 	private static final int PADDING = 8;
 	/** The card's bold line. */
@@ -83,21 +105,25 @@ public class LevelUpPartyPanel extends PluginPanel
 		ColorScheme.LIGHT_GRAY_COLOR);
 	private final SupportLinks support;
 	private final SidebarIconMenu<LevelUpPartyConfig.SidebarIcon> iconMenu;
+	/** What the icon menu's rows show; painted again when the coin comes or goes. */
+	private final Map<LevelUpPartyConfig.SidebarIcon, BufferedImage> iconPictures =
+		new EnumMap<>(LevelUpPartyConfig.SidebarIcon.class);
 	private final BiConsumer<String, Object> write;
 	private final ThemeGrid themes;
 	private final JComboBox<Dance> dance = new JComboBox<>(Dance.values());
-	private final JComboBox<LevelUpPartyConfig.When> when = new JComboBox<>(LevelUpPartyConfig.When.values());
 	private final JTextField levels = new JTextField();
 	private final JSlider guests = new JSlider(1, PartyPlan.MAX_GUESTS);
 	private final JSlider seconds = new JSlider(LevelUpPartyConfig.SHORTEST, LevelUpPartyConfig.LONGEST);
-	private final JLabel guestsName = name("");
-	private final JLabel secondsName = name("");
+	private final JLabel guestsNow = new JLabel();
+	private final JLabel secondsNow = new JLabel();
 	private final JPanel danceRow;
-	private final JPanel levelsRow;
+	private final JPanel levelsRow = new JPanel(new BorderLayout(0, 4));
 	/** Each puts one switch or slider name as the setting is. */
 	private final List<Runnable> shown = new ArrayList<>();
 	/** True while {@link #refresh} sets the controls, so that none of them writes back. */
 	private boolean refreshing;
+	/** Asks whether to hide the sidebar button; true for yes. */
+	BooleanSupplier hideQuestion = this::mayHide;
 	/** The settings menu; it is no child of the panel, so its tests take it from here. */
 	final JPopupMenu menu;
 	private long closedAtNanos = System.nanoTime() - 2 * REOPEN_GUARD_NANOS;
@@ -115,18 +141,22 @@ public class LevelUpPartyPanel extends PluginPanel
 		this.config = config;
 		this.write = write;
 		this.themes = new ThemeGrid(theme -> write.accept(LevelUpPartyConfig.THEME, theme));
-		this.danceRow = row(name("Dance"), dance);
-		this.levelsRow = row(name("My levels"), levels);
+		this.danceRow = danceBlock();
 		this.resetToDefault = resetToDefault;
-		this.iconMenu = new SidebarIconMenu<>(LevelUpPartyConfig.SidebarIcon.values(), NavIcon::create,
+		this.iconMenu = new SidebarIconMenu<>(LevelUpPartyConfig.SidebarIcon.values(), this::iconPicture,
 			icon -> write.accept(LevelUpPartyConfig.SIDEBAR_ICON, icon));
+		this.iconMenu.insert(switchRow(LevelUpPartyConfig.SIDEBAR_COIN, "2h coin", config::sidebarIconCoin), 0);
 		this.support = new SupportLinks("2h Level Up Party", Version.CURRENT, GITHUB_URL, LinkBrowser::browse, this::closeMenu);
 		this.menu = buildMenu();
 
 		setLayout(new BorderLayout());
 		setBackground(ColorScheme.DARKER_GRAY_COLOR);
 		setBorder(new EmptyBorder(BORDER_OFFSET, BORDER_OFFSET, BORDER_OFFSET, BORDER_OFFSET));
-		add(column(messageCard(), buttons(party), themeBlock(), rows()), BorderLayout.NORTH);
+		slider(guests, LevelUpPartyConfig.GUESTS, guestsNow, String::valueOf, config::guests);
+		slider(seconds, LevelUpPartyConfig.SECONDS, secondsNow, value -> value + " seconds", config::seconds);
+		add(column(messageCard(), buttons(party), choice("Who comes?", null, themes), danceRow,
+			choice("Guests", guestsNow, guests), choice("Length", secondsNow, seconds), whenBlock(),
+			resetBlock()), BorderLayout.NORTH);
 		refresh();
 	}
 
@@ -145,7 +175,6 @@ public class LevelUpPartyPanel extends PluginPanel
 			final Theme theme = config.theme();
 			themes.choose(theme);
 			dance.setSelectedItem(config.dance());
-			when.setSelectedItem(config.when());
 			// Not set when it is there already: that would move the caret while the player types.
 			if (!levels.getText().equals(config.levels()))
 			{
@@ -153,6 +182,8 @@ public class LevelUpPartyPanel extends PluginPanel
 			}
 			shown.forEach(Runnable::run);
 			iconMenu.select(config.sidebarIcon());
+			iconPictures.forEach((icon, picture) -> NavIcon.paint(picture, icon, config.sidebarIconCoin()));
+			iconMenu.getPopupMenu().repaint();
 			danceRow.setVisible(theme == Theme.HUMAN_PARTY || theme == Theme.SURPRISE_ME);
 			levelsRow.setVisible(config.when() == LevelUpPartyConfig.When.LEVELS_I_PICK);
 		}
@@ -199,51 +230,96 @@ public class LevelUpPartyPanel extends PluginPanel
 		return at;
 	}
 
-	/** The two buttons that try a party. */
+	/** What everybody presses first: a party now, with the settings below. */
 	private static JPanel buttons(Consumer<Boolean> party)
 	{
-		final JPanel pair = new JPanel(new GridLayout(1, 2, BUTTON_GAP, 0));
-		pair.setOpaque(false);
-		for (boolean big : new boolean[]{false, true})
-		{
-			final JButton button = button(big ? BIG_PARTY_TEXT : PARTY_TEXT);
-			// The look's own side margins leave no room for the words in half the sidebar.
-			button.setMargin(new Insets(4, 0, 4, 0));
-			button.addActionListener(e -> party.accept(big));
-			pair.add(button);
-		}
-		return pair;
+		final JButton small = Look.first(PARTY_TEXT);
+		small.setPreferredSize(new Dimension(0, FIRST_HEIGHT));
+		small.addActionListener(e -> party.accept(false));
+		final JButton big = Look.second(BIG_PARTY_TEXT);
+		big.setPreferredSize(new Dimension(0, CONTROL_HEIGHT));
+		big.addActionListener(e -> party.accept(true));
+		final JLabel hint = line(HINT, FontManager.getDefaultFont().deriveFont(11f), ColorScheme.LIGHT_GRAY_COLOR);
+		return stack(ROW_GAP, small, big, hint);
 	}
 
-	/** The caption "Theme" over the grid. */
-	private JPanel themeBlock()
+	/** The last thing in the sidebar: everything as it was in the beginning, the same as in the settings menu. */
+	private JPanel resetBlock()
 	{
-		final JPanel block = new JPanel(new BorderLayout(0, ROW_GAP));
-		block.setOpaque(false);
-		final JLabel caption = new JLabel("Theme");
-		caption.setFont(FontManager.getDefaultFont().deriveFont(11f));
-		caption.setForeground(ColorScheme.LIGHT_GRAY_COLOR);
-		block.add(caption, BorderLayout.NORTH);
-		block.add(themes, BorderLayout.CENTER);
-		return block;
+		final JButton reset = Look.second(RESET_TEXT);
+		reset.setPreferredSize(new Dimension(0, CONTROL_HEIGHT));
+		reset.addActionListener(e -> resetToDefault.run());
+		return stack(0, reset);
 	}
 
-	/** The party's settings, one row each. */
-	private JPanel rows()
+	/** Parts under each other, close together: what belongs to one block. */
+	private static JPanel stack(int gap, JComponent... parts)
+	{
+		final JPanel stack = new JPanel(new GridBagLayout());
+		stack.setOpaque(false);
+		for (int i = 0; i < parts.length; i++)
+		{
+			stack.add(parts[i], under(i, i == 0 ? 0 : gap, 0));
+		}
+		return stack;
+	}
+
+	/** One thing to choose: its name in bold, and at the right what it is now, over the control. */
+	private static JPanel choice(String name, JLabel value, JComponent... controls)
+	{
+		final JPanel head = new JPanel(new BorderLayout());
+		head.setOpaque(false);
+		final JLabel title = new JLabel(name);
+		title.setFont(FontManager.getDefaultBoldFont().deriveFont(13f));
+		title.setForeground(Color.WHITE);
+		head.add(title, BorderLayout.WEST);
+		if (value != null)
+		{
+			value.setFont(FontManager.getDefaultFont().deriveFont(12f));
+			value.setForeground(Color.WHITE);
+			head.add(value, BorderLayout.EAST);
+		}
+		final JComponent[] parts = new JComponent[controls.length + 1];
+		parts[0] = head;
+		System.arraycopy(controls, 0, parts, 1, controls.length);
+		// a slider has clear ground of its own
+		return stack(controls[0] instanceof JSlider ? 0 : ROW_GAP, parts);
+	}
+
+	private JPanel danceBlock()
 	{
 		dance.setName(LevelUpPartyConfig.DANCE);
 		dance.addActionListener(e -> changed(LevelUpPartyConfig.DANCE, dance.getSelectedItem()));
-		when.setName(LevelUpPartyConfig.WHEN);
-		when.addActionListener(e -> changed(LevelUpPartyConfig.WHEN, when.getSelectedItem()));
-		for (JComboBox<?> box : new JComboBox<?>[]{dance, when})
+		dance.setFont(FontManager.getDefaultFont().deriveFont(12f));
+		dance.setFocusable(false);
+		dance.setBackground(Look.BUTTON);
+		dance.setForeground(Color.WHITE);
+		dance.putClientProperty("FlatLaf.style", LIST_STYLE);
+		dance.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+		dance.setPreferredSize(new Dimension(0, CONTROL_HEIGHT));
+		return choice("Dance", null, dance);
+	}
+
+	/** Which levels get a party: two buttons, and under them the player's own list when it is used. */
+	private JPanel whenBlock()
+	{
+		final JPanel pair = new JPanel(new GridLayout(1, 2, BUTTON_GAP, 0));
+		pair.setOpaque(false);
+		final ButtonGroup one = new ButtonGroup();
+		for (LevelUpPartyConfig.When value : LevelUpPartyConfig.When.values())
 		{
-			box.setFont(FontManager.getDefaultFont().deriveFont(12f));
-			box.setFocusable(false);
+			final JToggleButton button = Look.choice(value.toString());
+			button.setName(value.name());
+			button.setPreferredSize(new Dimension(0, CONTROL_HEIGHT));
+			button.addActionListener(e -> changed(LevelUpPartyConfig.WHEN, value));
+			one.add(button);
+			pair.add(button);
+			shown.add(() -> button.setSelected(config.when() == value));
 		}
 		levels.setName(LevelUpPartyConfig.LEVELS);
 		levels.setFont(FontManager.getDefaultFont().deriveFont(12f));
 		// A text box wants to be as wide as its text; this one scrolls instead.
-		levels.setPreferredSize(new Dimension(CONTROL_WIDTH, levels.getPreferredSize().height));
+		levels.setPreferredSize(new Dimension(0, CONTROL_HEIGHT));
 		levels.getDocument().addDocumentListener(new DocumentListener()
 		{
 			@Override
@@ -264,36 +340,33 @@ public class LevelUpPartyPanel extends PluginPanel
 				// Only styles change here, and a text box has none.
 			}
 		});
-		slider(guests, LevelUpPartyConfig.GUESTS, guestsName, value -> "Guests " + value, config::guests);
-		slider(seconds, LevelUpPartyConfig.SECONDS, secondsName, value -> "Length " + value + " s", config::seconds);
-
-		final JPanel[] rows = {danceRow, row(name("When"), when), levelsRow, row(guestsName, guests),
-			row(secondsName, seconds)};
-		final JPanel block = new JPanel(new GridBagLayout());
-		block.setOpaque(false);
-		for (int i = 0; i < rows.length; i++)
-		{
-			block.add(rows[i], under(i, 0, i == rows.length - 1 ? 0 : ROW_GAP));
-		}
-		return block;
+		final JLabel hint = new JLabel(LEVELS_HINT);
+		hint.setFont(FontManager.getDefaultFont().deriveFont(11f));
+		hint.setForeground(ColorScheme.LIGHT_GRAY_COLOR);
+		levelsRow.setOpaque(false);
+		levelsRow.add(levels, BorderLayout.NORTH);
+		levelsRow.add(hint, BorderLayout.SOUTH);
+		return choice("Party for", null, pair, levelsRow);
 	}
 
 	/**
 	 * Wires one slider: its number follows it while it is dragged, its value is written when it is let go.
 	 *
-	 * @param words the row's name with the number in it
+	 * @param now where the number stands
+	 * @param words the number in words
 	 * @param stored the setting as it is
 	 */
-	private void slider(JSlider slider, String key, JLabel name, IntFunction<String> words, IntSupplier stored)
+	private void slider(JSlider slider, String key, JLabel now, IntFunction<String> words, IntSupplier stored)
 	{
 		slider.setName(key);
 		slider.setOpaque(false);
 		slider.setFocusable(false);
 		slider.putClientProperty("FlatLaf.style", SLIDER_STYLE);
-		slider.setPreferredSize(new Dimension(CONTROL_WIDTH, slider.getPreferredSize().height));
+		slider.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+		slider.setPreferredSize(new Dimension(0, slider.getPreferredSize().height));
 		slider.addChangeListener(e ->
 		{
-			name.setText(words.apply(slider.getValue()));
+			now.setText(words.apply(slider.getValue()));
 			if (!slider.getValueIsAdjusting() && slider.getValue() != stored.getAsInt())
 			{
 				changed(key, slider.getValue());
@@ -302,28 +375,8 @@ public class LevelUpPartyPanel extends PluginPanel
 		shown.add(() ->
 		{
 			slider.setValue(stored.getAsInt());
-			name.setText(words.apply(slider.getValue()));
+			now.setText(words.apply(slider.getValue()));
 		});
-	}
-
-	/** A row's name, in its column. */
-	private static JLabel name(String text)
-	{
-		final JLabel label = new JLabel(text);
-		label.setFont(FontManager.getDefaultBoldFont().deriveFont(12f));
-		label.setForeground(Color.WHITE);
-		label.setPreferredSize(new Dimension(NAME_WIDTH, label.getPreferredSize().height));
-		return label;
-	}
-
-	/** One settings row: the name at the left, the control in the rest. */
-	private static JPanel row(JLabel name, JComponent control)
-	{
-		final JPanel row = new JPanel(new BorderLayout());
-		row.setOpaque(false);
-		row.add(name, BorderLayout.WEST);
-		row.add(control, BorderLayout.CENTER);
-		return row;
 	}
 
 	/** The message card: the top row with the support pair at its right end, then the two centred lines. */
@@ -399,6 +452,7 @@ public class LevelUpPartyPanel extends PluginPanel
 		popup.add(switchRow(LevelUpPartyConfig.PAST_99, "Levels past 99", config::past99));
 		popup.addSeparator();
 		popup.add(iconMenu);
+		popup.add(hideRow());
 		popup.addSeparator();
 		popup.add(okRow());
 		popup.addPopupMenuListener(new PopupMenuListener()
@@ -432,6 +486,33 @@ public class LevelUpPartyPanel extends PluginPanel
 		item.addActionListener(e -> changed(key, item.isSelected()));
 		shown.add(() -> item.setSelected(stored.get()));
 		return item;
+	}
+
+	private BufferedImage iconPicture(LevelUpPartyConfig.SidebarIcon icon)
+	{
+		return iconPictures.computeIfAbsent(icon, key -> NavIcon.create(key, config.sidebarIconCoin()));
+	}
+
+	/** Unlike a switch, a click on it closes the menu, so that the question is not under it. */
+	private JMenuItem hideRow()
+	{
+		final JMenuItem row = new JMenuItem(HIDE_TEXT);
+		row.setFont(iconMenu.getFont());
+		row.setForeground(Color.WHITE);
+		row.addActionListener(e ->
+		{
+			if (hideQuestion.getAsBoolean())
+			{
+				write.accept(LevelUpPartyConfig.SHOW_SIDEBAR, false);
+			}
+		});
+		return row;
+	}
+
+	private boolean mayHide()
+	{
+		return JOptionPane.showConfirmDialog(SwingUtilities.getWindowAncestor(this), HIDE_ASK, "Hide the sidebar button",
+			JOptionPane.OK_CANCEL_OPTION, JOptionPane.PLAIN_MESSAGE) == JOptionPane.OK_OPTION;
 	}
 
 	/** The menu's last row: "Reset to default" at its left, "OK" at its right. */
