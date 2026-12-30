@@ -69,6 +69,12 @@ final class PartyStage
 		return next - 1;
 	}
 
+	/** Less than half of the party has been seen. */
+	boolean hasHardlyBegun()
+	{
+		return at() < length / 2;
+	}
+
 	/** Whoever has not begun to arrive stays away for good. */
 	void turnAway()
 	{

@@ -86,7 +86,7 @@ public class LevelUpPartyPlugin extends Plugin
 	{
 		panel = new LevelUpPartyPanel(config,
 			(key, value) -> configManager.setConfiguration(LevelUpPartyConfig.GROUP, key, value), this::throwParty,
-			this::resetSettings);
+			this::togglePause, this::resetSettings);
 		navButton = navigationButton();
 		applySidebar();
 
@@ -94,13 +94,8 @@ public class LevelUpPartyPlugin extends Plugin
 		speech = new SpeechOverlay(client);
 		final LevelUpPartyPanel ours = panel;
 		final PartyManager made = new PartyManager(client, config, shop, new PartyStage(client, shop, speech),
-			new Random(), line -> SwingUtilities.invokeLater(() ->
-			{
-				if (panel == ours)
-				{
-					ours.say(line);
-				}
-			}));
+			new Random(), line -> onPanel(ours, () -> ours.say(line)),
+			paused -> onPanel(ours, () -> ours.showPaused(paused)));
 		overlayManager.add(speech);
 		manager = made;
 		clientThread.invoke(made::start);
@@ -126,6 +121,18 @@ public class LevelUpPartyPlugin extends Plugin
 		navButton = null;
 		shownIcon = null;
 		panel = null;
+	}
+
+	/** Does {@code what} on the Swing thread, if {@code its} is still the panel there is. */
+	private void onPanel(LevelUpPartyPanel its, Runnable what)
+	{
+		SwingUtilities.invokeLater(() ->
+		{
+			if (panel == its)
+			{
+				what.run();
+			}
+		});
 	}
 
 	/** The sidebar button, with the picture the settings ask for; the tooltip, place and panel are always the same. */
@@ -199,6 +206,16 @@ public class LevelUpPartyPlugin extends Plugin
 		if (party != null)
 		{
 			clientThread.invoke(() -> party.throwParty(big));
+		}
+	}
+
+	/** The sidebar's pause button. */
+	void togglePause()
+	{
+		final PartyManager party = manager;
+		if (party != null)
+		{
+			clientThread.invoke(party::togglePause);
 		}
 	}
 

@@ -73,6 +73,9 @@ public class LevelUpPartyPanel extends PluginPanel
 	/** The two buttons' words. */
 	private static final String PARTY_TEXT = "Throw a party";
 	private static final String BIG_PARTY_TEXT = "Throw a 99 party";
+	/** The pause button's words: what a press does. */
+	private static final String PAUSE_TEXT = "Pause until logout";
+	private static final String RESUME_TEXT = "Resume parties";
 
 	/** Under them, for whoever sees them for the first time. */
 	private static final String HINT = "Try it now. Only you can see it.";
@@ -103,6 +106,7 @@ public class LevelUpPartyPanel extends PluginPanel
 	/** Why there is no party, or that there is one. At 12 px the longest line is 217 px wide, at 11 px 193. */
 	private final JLabel words = line(Verdict.LOGGED_OUT.words(), FontManager.getDefaultFont().deriveFont(11f),
 		ColorScheme.LIGHT_GRAY_COLOR);
+	private final JButton pause = Look.second(PAUSE_TEXT);
 	private final SupportLinks support;
 	private final SidebarIconMenu<LevelUpPartyConfig.SidebarIcon> iconMenu;
 	/** What the icon menu's rows show; painted again when the coin comes or goes. */
@@ -132,10 +136,11 @@ public class LevelUpPartyPanel extends PluginPanel
 	 * @param config the settings the panel shows
 	 * @param write writes one setting: its key and its new value
 	 * @param party throws a party to try it: the huge one at 99 when true
+	 * @param togglePause pauses the parties until the player logs out, or resumes them
 	 * @param resetToDefault what "Reset to default" does: puts the plugin's settings back to their defaults
 	 */
 	LevelUpPartyPanel(LevelUpPartyConfig config, BiConsumer<String, Object> write, Consumer<Boolean> party,
-		Runnable resetToDefault)
+		Runnable togglePause, Runnable resetToDefault)
 	{
 		super();
 		this.config = config;
@@ -154,7 +159,7 @@ public class LevelUpPartyPanel extends PluginPanel
 		setBorder(new EmptyBorder(BORDER_OFFSET, BORDER_OFFSET, BORDER_OFFSET, BORDER_OFFSET));
 		slider(guests, LevelUpPartyConfig.GUESTS, guestsNow, String::valueOf, config::guests);
 		slider(seconds, LevelUpPartyConfig.SECONDS, secondsNow, value -> value + " seconds", config::seconds);
-		add(column(messageCard(), buttons(party), choice("Who comes?", null, themes), danceRow,
+		add(column(messageCard(), buttons(party), pauseBlock(togglePause), choice("Who comes?", null, themes), danceRow,
 			choice("Guests", guestsNow, guests), choice("Length", secondsNow, seconds), whenBlock(),
 			resetBlock()), BorderLayout.NORTH);
 		refresh();
@@ -164,6 +169,12 @@ public class LevelUpPartyPanel extends PluginPanel
 	void say(String line)
 	{
 		words.setText(line);
+	}
+
+	/** Whether the parties are paused, so what the pause button does next (Swing thread). */
+	void showPaused(boolean paused)
+	{
+		pause.setText(paused ? RESUME_TEXT : PAUSE_TEXT);
 	}
 
 	/** Shows the settings as they are now (Swing thread). */
@@ -241,6 +252,14 @@ public class LevelUpPartyPanel extends PluginPanel
 		big.addActionListener(e -> party.accept(true));
 		final JLabel hint = line(HINT, FontManager.getDefaultFont().deriveFont(11f), ColorScheme.LIGHT_GRAY_COLOR);
 		return stack(ROW_GAP, small, big, hint);
+	}
+
+	/** For whoever wants no parties for a while: they come back by themselves at the next login. */
+	private JPanel pauseBlock(Runnable togglePause)
+	{
+		pause.setPreferredSize(new Dimension(0, CONTROL_HEIGHT));
+		pause.addActionListener(e -> togglePause.run());
+		return stack(0, pause);
 	}
 
 	/** The last thing in the sidebar: everything as it was in the beginning, the same as in the settings menu. */
@@ -447,6 +466,8 @@ public class LevelUpPartyPanel extends PluginPanel
 		popup.addSeparator();
 		popup.add(switchRow(LevelUpPartyConfig.HUGE_AT_99, "Huge party at 99", config::hugeAt99));
 		popup.add(switchRow(LevelUpPartyConfig.DURING_FIGHTS, "Party during fights", config::duringFights));
+		popup.add(switchRow(LevelUpPartyConfig.IN_RAIDS, "Party in raids and boss fights", config::inRaids));
+		popup.add(switchRow(LevelUpPartyConfig.IN_PVP, "Party in PvP areas", config::inPvp));
 		popup.add(switchRow(LevelUpPartyConfig.SPEECH, "Guests talk", config::speech));
 		popup.add(switchRow(LevelUpPartyConfig.TEXT_EFFECTS, "Glow and wave text", config::textEffects));
 		popup.add(switchRow(LevelUpPartyConfig.PAST_99, "Levels past 99", config::past99));

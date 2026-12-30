@@ -60,10 +60,6 @@ public class PartyRulesTest
 		final Place boat = fine();
 		boat.onBoat = true;
 		assertVerdict(Verdict.BOAT, boat, true);
-		final Place fake = fine();
-		fake.fakeLevels = true;
-		assertVerdict(Verdict.FAKE_LEVELS, fake, true);
-		assertTrue(PartyRules.verdict(fake, true).skips());
 		final Place full = fine();
 		full.room = false;
 		assertVerdict(Verdict.NO_ROOM, full, true);
@@ -72,8 +68,42 @@ public class PartyRulesTest
 		fight.fighting = true;
 		assertVerdict(Verdict.START, fight, true);
 		assertVerdict(Verdict.FIGHT, fight, false);
-		fight.instanced = true;
-		assertVerdict(Verdict.FIGHT, fight, true);
+		// a fight in an instance: the instance is what stands in the way, and still does when the fight is over
+		fight.raid = true;
+		assertVerdict(Verdict.RAID, fight, true);
+		fight.fighting = false;
+		assertVerdict(Verdict.RAID, fight, true);
+	}
+
+	/** The user's list of 2026-12-29: where a level's party waits, and that a button's party minds none of it. */
+	@Test
+	public void t09b_whereThePlayerWantsNone()
+	{
+		final Place boss = fine();
+		boss.boss = true;
+		assertVerdict(Verdict.BOSS, boss, true);
+		final Place cutscene = fine();
+		cutscene.cutscene = true;
+		assertVerdict(Verdict.CUTSCENE, cutscene, true);
+		final Place paused = fine();
+		paused.paused = true;
+		assertVerdict(Verdict.PAUSED, paused, true);
+
+		final Place all = fine();
+		all.pvp = true;
+		all.raid = true;
+		all.boss = true;
+		all.cutscene = true;
+		all.paused = true;
+		all.fighting = true;
+		assertVerdict(Verdict.PAUSED, all, false);
+		assertEquals(Verdict.START, PartyRules.possible(all));
+		all.room = false;
+		assertEquals(Verdict.NO_ROOM, PartyRules.possible(all));
+		all.onBoat = true;
+		assertEquals(Verdict.BOAT, PartyRules.possible(all));
+		all.loggedIn = false;
+		assertEquals(Verdict.LOGGED_OUT, PartyRules.possible(all));
 	}
 
 	private static void assertVerdict(Verdict expected, Place place, boolean duringFights)
@@ -81,8 +111,6 @@ public class PartyRulesTest
 		final Verdict verdict = PartyRules.verdict(place, duringFights);
 		assertEquals(expected, verdict);
 		assertEquals(expected == Verdict.START, verdict.starts());
-		assertEquals(expected == Verdict.FAKE_LEVELS, verdict.skips());
-		assertFalse(verdict.starts() && verdict.skips());
 	}
 
 	/** What the button shows: low levels and high ones, every skill, and never one that nobody can gain. */

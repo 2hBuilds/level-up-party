@@ -5,40 +5,45 @@ import javax.annotation.Nullable;
 /** The one place where a level waits for its party. */
 final class WaitingPlace
 {
-	/** How long a level waits, in game ticks: ten minutes. */
-	static final int GIVE_UP_AFTER = 1000;
-
 	private static final int HUGE_LEVEL = 99;
 
 	@Nullable
 	private Celebration what;
-	private int since;
+	/** What waited at the last {@link #settle}. */
+	@Nullable
+	private Celebration settled;
 
 	/** The newest level takes the place, but nothing except another 99 replaces a waiting 99. */
-	void offer(Celebration offered, int gameTick)
+	void offer(Celebration offered)
 	{
-		final Celebration there = waiting(gameTick);
-		if (there != null && there.level == HUGE_LEVEL && offered.level != HUGE_LEVEL)
+		if (what == null || what.level != HUGE_LEVEL || offered.level == HUGE_LEVEL)
 		{
-			return;
+			what = offered;
 		}
-		what = offered;
-		since = gameTick;
 	}
 
-	/** What is waiting, or null; a level that has waited too long is forgotten. */
+	/** What is waiting, or null. */
 	@Nullable
-	Celebration waiting(int gameTick)
+	Celebration waiting()
 	{
-		if (what != null && gameTick - since > GIVE_UP_AFTER)
-		{
-			what = null;
-		}
 		return what;
+	}
+
+	/** A game tick is over: what waits now can no longer be taken back. */
+	void settle()
+	{
+		settled = what;
+	}
+
+	/** What was offered since the last {@link #settle} was no level of the player's: what waited before is back. */
+	void takeBack()
+	{
+		what = settled;
 	}
 
 	void clear()
 	{
 		what = null;
+		settled = null;
 	}
 }

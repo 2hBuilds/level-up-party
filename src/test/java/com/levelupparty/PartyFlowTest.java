@@ -23,6 +23,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import javax.swing.AbstractButton;
 import javax.swing.JLabel;
 import javax.swing.SwingUtilities;
 import net.runelite.api.Actor;
@@ -67,6 +68,8 @@ public class PartyFlowTest
 		private int seconds = 10;
 		private boolean hugeAt99 = true;
 		private boolean duringFights = true;
+		private boolean inRaids;
+		private boolean inPvp;
 		private boolean speech = true;
 
 		@Override
@@ -109,6 +112,18 @@ public class PartyFlowTest
 		public boolean duringFights()
 		{
 			return duringFights;
+		}
+
+		@Override
+		public boolean inRaids()
+		{
+			return inRaids;
+		}
+
+		@Override
+		public boolean inPvp()
+		{
+			return inPvp;
 		}
 
 		@Override
@@ -177,6 +192,12 @@ public class PartyFlowTest
 			fake.varbits.put(VarbitID.PVP_AREA_CLIENT, 1);
 			tick();
 		});
+		reasons.put("a boss fight", () ->
+		{
+			boss();
+			tick();
+		});
+		reasons.put("the pause", () -> plugin.togglePause());
 		reasons.put("shutDown", () -> plugin.shutDown());
 
 		for (final Map.Entry<String, Runnable> reason : reasons.entrySet())
@@ -269,18 +290,39 @@ public class PartyFlowTest
 	public void c2_itWaits() throws Exception
 	{
 		itWaits(Verdict.PVP, () -> fake.varbits.put(VarbitID.INSIDE_WILDERNESS, 1), () -> fake.varbits.clear());
+		itWaits(Verdict.PVP, () -> fake.varbits.put(VarbitID.PVP_AREA_CLIENT, 1), () -> fake.varbits.clear());
+		itWaits(Verdict.RAID, () -> fake.varbits.put(VarbitID.RAIDS_CLIENT_INDUNGEON, 1), () -> fake.varbits.clear());
+		itWaits(Verdict.BOSS, this::boss, () -> fake.varbits.clear());
+		itWaits(Verdict.CUTSCENE, () -> fake.varbits.put(VarbitID.CUTSCENE_STATUS, 1), () -> fake.varbits.clear());
 		itWaits(Verdict.BOAT, () -> fake.onBoat = true, () -> fake.onBoat = false);
 		itWaits(Verdict.NO_ROOM, () -> shutIn(CollisionDataFlag.BLOCK_MOVEMENT_FULL), () -> shutIn(0));
 
-		// a fight in an instance, and a fight with "Party during fights" off; the hit is on the player or theirs
-		for (final boolean instanced : new boolean[]{true, false})
+		// a fight in an instance: not between two waves either, only when the player has left it
+		for (final boolean onThePlayer : new boolean[]{true, false})
+		{
+			itWaits(Verdict.RAID, () ->
+			{
+				fake.instanced = true;
+				hit(onThePlayer);
+			}, () -> fake.instanced = false);
+		}
+		// an instance without a fight, such as the player's own house, stops nothing
+		fresh();
+		fake.instanced = true;
+		start();
+		levelUp(Skill.COOKING, 50);
+		tick();
+		frames(ALL_THERE);
+		assertEquals(8, bodies().size());
+
+		// a fight with "Party during fights" off; the hit is on the player or theirs
+		for (final boolean onThePlayer : new boolean[]{true, false})
 		{
 			fresh();
-			fake.instanced = instanced;
-			settings.duringFights = instanced;
+			settings.duringFights = false;
 			start();
 			levelUp(Skill.COOKING, 50);
-			hit(instanced);
+			hit(onThePlayer);
 			for (int i = 0; i < 8; i++)
 			{
 				tick();
@@ -327,27 +369,334 @@ public class PartyFlowTest
 		assertEquals(why.name(), 8, bodies().size());
 	}
 
+	/**
+	 * The user, 2026-12-29, on an LMS Casual world where no party would start: "it should work in every world". The prompt's
+	 * list of worlds without parties is gone; on a PvP world only its dangerous parts wait.
+	 */
 	@Test
-	public void c3_neverOnAFakeWorld() throws Exception
+	public void c3_onEveryWorld() throws Exception
 	{
-		for (final WorldType type : new WorldType[]{WorldType.TOURNAMENT_WORLD, WorldType.BETA_WORLD,
-			WorldType.PVP_ARENA, WorldType.LAST_MAN_STANDING, WorldType.NOSAVE_MODE, WorldType.QUEST_SPEEDRUNNING})
+		for (final WorldType type : WorldType.values())
 		{
 			fresh();
 			fake.worldTypes.add(type);
 			start();
+			tick();
+			assertEquals(type.name(), Verdict.START.words(), line());
 			levelUp(Skill.COOKING, 50);
 			tick();
 			frames(ALL_THERE);
-			assertEquals(type.name(), 0, fake.registers);
-			assertEquals(Verdict.FAKE_LEVELS.words(), line());
+			assertEquals(type.name(), 8, bodies().size());
+			frames(WHOLE_PARTY);
+			assertNothingLeft();
 
-			fake.worldTypes.clear();
+			plugin.throwParty(false);
+			frames(ALL_THERE);
+			assertEquals(type.name(), 8, bodies().size());
+		}
+	}
+
+	/** The two switches: a level gained there gets its party there, and going in ends none. */
+	@Test
+	public void c12_thereTooWhenThePlayerWantsIt() throws Exception
+	{
+		final Map<String, Runnable> places = new HashMap<>();
+		places.put("the Wilderness", () -> fake.varbits.put(VarbitID.INSIDE_WILDERNESS, 1));
+		places.put("a PvP area", () -> fake.varbits.put(VarbitID.PVP_AREA_CLIENT, 1));
+		places.put("a raid", () -> fake.varbits.put(VarbitID.RAIDS_CLIENT_INDUNGEON, 1));
+		places.put("a boss", this::boss);
+		places.put("a fight in an instance", () ->
+		{
+			fake.instanced = true;
+			hit(true);
+		});
+		for (final Map.Entry<String, Runnable> place : places.entrySet())
+		{
+			final String where = place.getKey();
+			final boolean pvp = where.equals("the Wilderness") || where.equals("a PvP area");
+			fresh();
+			settings.inPvp = pvp;
+			settings.inRaids = !pvp;
+			start();
+			levelUp(Skill.COOKING, 50);
 			tick();
 			frames(ALL_THERE);
-			assertEquals(type.name(), 0, fake.registers);
-			assertEquals(Verdict.START.words(), line());
+			place.getValue().run();
+			tick();
+			frames(1);
+			assertEquals("went into " + where, 8, bodies().size());
+			frames(WHOLE_PARTY);
+			assertNothingLeft();
+
+			levelUp(Skill.COOKING, 51);
+			tick();
+			frames(ALL_THERE);
+			assertEquals("gained in " + where, 8, bodies().size());
+
+			// switched off in the middle of it: the party is over at once
+			settings.inPvp = false;
+			settings.inRaids = false;
+			tick();
+			assertNothingLeft();
 		}
+	}
+
+	/** However long it takes: the level waits until the player logs out. It was given up after ten minutes before. */
+	@Test
+	public void c14_aLevelWaitsAsLongAsItTakes() throws Exception
+	{
+		start();
+		fake.varbits.put(VarbitID.RAIDS_CLIENT_INDUNGEON, 1);
+		levelUp(Skill.COOKING, 99);
+		for (int i = 0; i < 6000; i++)
+		{
+			tick();
+		}
+		assertEquals(0, fake.registers);
+		// a hop on the way is no logout
+		state(GameState.HOPPING);
+		state(GameState.LOGGED_IN);
+		fake.varbits.clear();
+		tick();
+		frames(FIRST_WAVE_THERE + SECOND_WAVE_TOO);
+		assertEquals(24, bodies().size());
+
+		fresh();
+		start();
+		fake.varbits.put(VarbitID.RAIDS_CLIENT_INDUNGEON, 1);
+		levelUp(Skill.COOKING, 99);
+		tick();
+		state(GameState.LOGIN_SCREEN);
+		fake.varbits.clear();
+		state(GameState.LOGGED_IN);
+		for (int i = 0; i < 5; i++)
+		{
+			tick();
+			frames(30);
+		}
+		assertEquals("logged out", 0, fake.registers);
+	}
+
+	/**
+	 * The hit that gives the level can be the first of the fight: the party has begun and the next moment it is a boss
+	 * fight. A party that had hardly begun comes back later; one that was seen does not come twice.
+	 */
+	@Test
+	public void c15_cutShortAtTheStartItComesBack() throws Exception
+	{
+		for (final boolean early : new boolean[]{true, false})
+		{
+			fresh();
+			start();
+			levelUp(Skill.COOKING, 50);
+			tick();
+			frames(early ? 60 : 400);
+			boss();
+			tick();
+			assertNothingLeft();
+			assertEquals(early ? Verdict.BOSS.words() : Verdict.START.words(), line());
+			final int registers = fake.registers;
+			fake.varbits.clear();
+			tick();
+			frames(ALL_THERE);
+			assertEquals(early ? 8 : 0, bodies().size());
+			assertEquals(early, fake.registers > registers);
+		}
+
+		// a newer level goes first, but not before a 99
+		for (final boolean first99 : new boolean[]{true, false})
+		{
+			fresh();
+			fake.xp.put(Skill.FISHING, Experience.getXpForLevel(60));
+			start();
+			levelUp(Skill.COOKING, first99 ? 99 : 50);
+			tick();
+			frames(30);
+			levelUp(Skill.FISHING, 61);
+			boss();
+			tick();
+			assertNothingLeft();
+			fake.varbits.clear();
+			tick();
+			assertSaid(first99 ? "99 Cooking" : "61 Fishing", saidToTheEnd());
+			tick();
+			frames(ALL_THERE);
+			assertNothingLeft();
+		}
+	}
+
+	/** "Pause until logout", the user's wish of 2026-12-29. */
+	@Test
+	public void c16_thePause() throws Exception
+	{
+		start();
+		levelUp(Skill.COOKING, 50);
+		tick();
+		frames(400);
+		plugin.togglePause();
+		assertNothingLeft();
+		assertEquals(Verdict.PAUSED.words(), line());
+		assertEquals("Resume parties", pauseButton());
+
+		// levels wait, over a hop too, and the buttons work all the same
+		levelUp(Skill.COOKING, 51);
+		tick();
+		levelUp(Skill.COOKING, 52);
+		state(GameState.HOPPING);
+		state(GameState.LOGGED_IN);
+		for (int i = 0; i < 5; i++)
+		{
+			tick();
+			frames(30);
+		}
+		assertNothingLeft();
+		assertEquals(Verdict.PAUSED.words(), line());
+		plugin.throwParty(false);
+		tick();
+		frames(ALL_THERE);
+		assertEquals("a button's party", 8, bodies().size());
+		frames(WHOLE_PARTY);
+		assertNothingLeft();
+		tick();
+		assertEquals(Verdict.PAUSED.words(), line());
+
+		// resumed: the newest of them gets its party, once
+		plugin.togglePause();
+		assertEquals("Pause until logout", pauseButton());
+		tick();
+		assertSaid("52 Cooking", saidToTheEnd());
+		tick();
+		frames(ALL_THERE);
+		assertNothingLeft();
+
+		// paused, and off again by itself at the next login
+		plugin.togglePause();
+		levelUp(Skill.COOKING, 53);
+		tick();
+		state(GameState.LOGIN_SCREEN);
+		assertEquals("Pause until logout", pauseButton());
+		state(GameState.LOGGING_IN);
+		state(GameState.LOGGED_IN);
+		for (int i = 0; i < 5; i++)
+		{
+			tick();
+			frames(30);
+		}
+		assertNothingLeft();
+		assertEquals(Verdict.START.words(), line());
+		levelUp(Skill.COOKING, 54);
+		tick();
+		frames(ALL_THERE);
+		assertEquals(8, bodies().size());
+
+		// it ends a button's party too
+		plugin.throwParty(false);
+		frames(ALL_THERE);
+		plugin.togglePause();
+		assertNothingLeft();
+	}
+
+	/** Only a boss's bar that is on screen: not an ordinary monster's, nor numbers left over from an earlier fight. */
+	@Test
+	public void c17_whatIsNoBossFight()
+	{
+		for (int i = 0; i < 3; i++)
+		{
+			fresh();
+			start();
+			boss();
+			if (i == 0)
+			{
+				fake.varbits.put(VarbitID.HPBAR_HUD_BOSS, 0);
+			}
+			else if (i == 1)
+			{
+				fake.barShown = false;
+			}
+			else
+			{
+				fake.varbits.put(VarbitID.HPBAR_HUD_BASEHP, 0);
+			}
+			levelUp(Skill.COOKING, 50);
+			tick();
+			frames(ALL_THERE);
+			assertEquals("case " + i, 8, bodies().size());
+		}
+	}
+
+	/**
+	 * A Last Man Standing match lends the player levels up to 99 and takes them back after it. None of that is a level
+	 * gained, whether the XP comes before the word that the match is on or after it.
+	 */
+	@Test
+	public void c13_theLevelsOfAMatchAreNotThePlayers() throws Exception
+	{
+		for (final boolean xpFirst : new boolean[]{true, false})
+		{
+			fresh();
+			fake.worldTypes.add(WorldType.LAST_MAN_STANDING);
+			fake.xp.put(Skill.ATTACK, Experience.getXpForLevel(60));
+			fake.xp.put(Skill.DEFENCE, Experience.getXpForLevel(90));
+			start();
+			tick();
+			if (!xpFirst)
+			{
+				fake.varbits.put(VarbitID.BR_INGAME, 1);
+			}
+			levelUp(Skill.ATTACK, 99);
+			levelUp(Skill.DEFENCE, 75);
+			fake.varbits.put(VarbitID.BR_INGAME, 1);
+			for (int i = 0; i < 5; i++)
+			{
+				tick();
+				frames(30);
+			}
+			levelUp(Skill.STRENGTH, 99);
+			tick();
+			frames(ALL_THERE);
+			assertEquals("in the match", 0, fake.registers);
+
+			// the player's own levels come back, one of them higher than the match's
+			if (xpFirst)
+			{
+				levelUp(Skill.ATTACK, 60);
+				levelUp(Skill.DEFENCE, 90);
+			}
+			fake.varbits.clear();
+			levelUp(Skill.ATTACK, 60);
+			levelUp(Skill.DEFENCE, 90);
+			levelUp(Skill.STRENGTH, 1);
+			for (int i = 0; i < 5; i++)
+			{
+				tick();
+				frames(30);
+			}
+			assertEquals("after the match", 0, fake.registers);
+
+			levelUp(Skill.ATTACK, 61);
+			tick();
+			frames(ALL_THERE);
+			assertEquals("a level of the player's own", 8, bodies().size());
+			assertSaid("61 Attack", saidToTheEnd());
+		}
+
+		// a level that was waiting before the match is not lost with it
+		fresh();
+		start();
+		fake.onBoat = true;
+		levelUp(Skill.COOKING, 50);
+		tick();
+		levelUp(Skill.ATTACK, 99);
+		fake.varbits.put(VarbitID.BR_INGAME, 1);
+		tick();
+		tick();
+		fake.varbits.clear();
+		levelUp(Skill.ATTACK, 1);
+		tick();
+		tick();
+		fake.onBoat = false;
+		tick();
+		assertSaid("50 Cooking", saidToTheEnd());
 	}
 
 	@Test
@@ -495,15 +844,46 @@ public class PartyFlowTest
 
 		refused(Verdict.LOGGED_OUT, () -> fake.state = GameState.LOGIN_SCREEN,
 			() -> fake.state = GameState.LOGGED_IN);
-		refused(Verdict.FAKE_LEVELS, () -> fake.worldTypes.add(WorldType.BETA_WORLD), () -> fake.worldTypes.clear());
-		refused(Verdict.PVP, () -> fake.varbits.put(VarbitID.PVP_AREA_CLIENT, 1), () -> fake.varbits.clear());
 		refused(Verdict.BOAT, () -> fake.onBoat = true, () -> fake.onBoat = false);
-		refused(Verdict.FIGHT, () ->
-		{
-			settings.duringFights = false;
-			hit(true);
-		}, () -> settings.duringFights = true);
 		refused(Verdict.NO_ROOM, () -> shutIn(CollisionDataFlag.BLOCK_MOVEMENT_FULL), () -> shutIn(0));
+	}
+
+	/** Whoever presses the button wants a party: no place where a level's party waits stops it, or ends it. */
+	@Test
+	public void c5b_theButtonsWorkWhereALevelWaits() throws Exception
+	{
+		final Runnable[] places = {
+			() -> fake.varbits.put(VarbitID.INSIDE_WILDERNESS, 1),
+			() -> fake.varbits.put(VarbitID.PVP_AREA_CLIENT, 1),
+			() -> fake.varbits.put(VarbitID.RAIDS_CLIENT_INDUNGEON, 1),
+			() -> fake.varbits.put(VarbitID.CUTSCENE_STATUS, 1),
+			() -> fake.varbits.put(VarbitID.BR_INGAME, 1),
+			this::boss,
+			() -> hit(true),
+			() ->
+			{
+				fake.instanced = true;
+				hit(true);
+			},
+		};
+		for (int i = 0; i < places.length; i++)
+		{
+			fresh();
+			settings.duringFights = false;
+			start();
+			places[i].run();
+			tick();
+			plugin.throwParty(false);
+			assertEquals("place " + i, Verdict.PARTY_ON, line());
+			for (int j = 0; j < 5; j++)
+			{
+				tick();
+				frames(ALL_THERE / 5);
+			}
+			assertEquals("place " + i, 8, bodies().size());
+			frames(WHOLE_PARTY);
+			assertNothingLeft();
+		}
 	}
 
 	private void refused(Verdict why, Runnable there, Runnable over) throws Exception
@@ -897,6 +1277,39 @@ public class PartyFlowTest
 	{
 		fake.xp.put(skill, Experience.getXpForLevel(level));
 		report(skill);
+	}
+
+	/** A boss fight: its health bar is at the top of the screen. */
+	private void boss()
+	{
+		fake.varbits.put(VarbitID.HPBAR_HUD_BOSS, 1);
+		fake.varbits.put(VarbitID.HPBAR_HUD_BASEHP, 255);
+		fake.barShown = true;
+	}
+
+	/** What the sidebar's pause button says. */
+	private String pauseButton() throws Exception
+	{
+		final List<String> found = new ArrayList<>();
+		SwingUtilities.invokeAndWait(() -> buttons(panel, found));
+		found.retainAll(Arrays.asList("Pause until logout", "Resume parties"));
+		assertEquals(found.toString(), 1, found.size());
+		return found.get(0);
+	}
+
+	private static void buttons(Component component, List<String> found)
+	{
+		if (component instanceof AbstractButton)
+		{
+			found.add(((AbstractButton) component).getText());
+		}
+		if (component instanceof Container)
+		{
+			for (final Component child : ((Container) component).getComponents())
+			{
+				buttons(child, found);
+			}
+		}
 	}
 
 	private void hit(boolean onThePlayer)

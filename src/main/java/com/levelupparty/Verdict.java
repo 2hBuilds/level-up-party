@@ -4,10 +4,13 @@ package com.levelupparty;
 enum Verdict
 {
 	LOGGED_OUT("Log in to start."),
-	FAKE_LEVELS("No parties on this world."),
-	PVP("The party starts outside the Wilderness."),
-	BOAT("The party starts on land."),
+	PAUSED("Paused until you log out."),
+	PVP("The party starts in a safe area."),
+	RAID("The party starts when you leave here."),
+	BOSS("The party starts after the boss fight."),
+	CUTSCENE("The party starts after the cutscene."),
 	FIGHT("The party starts after the fight."),
+	BOAT("The party starts on land."),
 	NO_ROOM("The party starts when there is room."),
 	START("Your next level throws a party.");
 
@@ -32,11 +35,5 @@ enum Verdict
 	boolean starts()
 	{
 		return this == START;
-	}
-
-	/** Never at this place: the level is thrown away. Everything else that does not start waits. */
-	boolean skips()
-	{
-		return this == FAKE_LEVELS;
 	}
 }

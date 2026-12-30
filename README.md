@@ -28,7 +28,8 @@
 ## Good to know
 
 - **Never in your way.** You can click, walk and fight straight through your guests.
-- **It waits for a good moment.** In the Wilderness, on a boat or in a boss fight inside an instance, the party starts afterwards.
+- **It waits for a good moment.** In a raid, a boss fight, a PvP area or on a boat, the party starts afterwards. Turn on the setting to have it in raids, boss fights or PvP areas too.
+- **Need quiet?** Press "Pause until logout". Parties come back by themselves the next time you log in.
 - **It stays where it happened.** Walk off and the guests turn to look at you.
 - **Easy on slower computers.** Fewer guests come when they would slow your game down.
 - **Flashing text.** Some words flash or change colour. Turn off "Glow and wave text" for plain yellow.
@@ -41,7 +42,7 @@
 
 <br>
 
-<img width="235" src="images/sidebar.png" alt="The sidebar: a big button to see a party now, the themes, the dance, guests, length and which levels">
+<img width="235" src="images/sidebar.png" alt="The sidebar: a big button to see a party now, a pause button, the themes, the dance, guests, length and which levels">
 
 </td>
 </tr>

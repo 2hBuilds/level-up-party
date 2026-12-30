@@ -24,6 +24,8 @@ public interface LevelUpPartyConfig extends Config
 	String SECONDS = "seconds";
 	String HUGE_AT_99 = "hugeAt99";
 	String DURING_FIGHTS = "duringFights";
+	String IN_RAIDS = "inRaids";
+	String IN_PVP = "inPvp";
 	String SPEECH = "speech";
 	String TEXT_EFFECTS = "textEffects";
 	String PAST_99 = "past99";
@@ -127,10 +129,32 @@ public interface LevelUpPartyConfig extends Config
 	}
 
 	@ConfigItem(
+		keyName = IN_RAIDS,
+		name = "Party in raids and boss fights",
+		description = "When off, the party waits until you leave the raid or the boss fight is over.",
+		position = 9
+	)
+	default boolean inRaids()
+	{
+		return false;
+	}
+
+	@ConfigItem(
+		keyName = IN_PVP,
+		name = "Party in PvP areas",
+		description = "When off, the party waits until you leave the Wilderness or a dangerous part of a PvP world.",
+		position = 10
+	)
+	default boolean inPvp()
+	{
+		return false;
+	}
+
+	@ConfigItem(
 		keyName = SPEECH,
 		name = "Guests talk",
 		description = "Your guests say things above their heads.",
-		position = 9
+		position = 11
 	)
 	default boolean speech()
 	{
@@ -141,7 +165,7 @@ public interface LevelUpPartyConfig extends Config
 		keyName = TEXT_EFFECTS,
 		name = "Glow and wave text",
 		description = "When off, everything they say is plain yellow.",
-		position = 10
+		position = 12
 	)
 	default boolean textEffects()
 	{
@@ -152,7 +176,7 @@ public interface LevelUpPartyConfig extends Config
 		keyName = PAST_99,
 		name = "Levels past 99",
 		description = "Levels 100 to 126 get a party too.",
-		position = 11
+		position = 13
 	)
 	default boolean past99()
 	{
@@ -163,7 +187,7 @@ public interface LevelUpPartyConfig extends Config
 		keyName = SHOW_SIDEBAR,
 		name = "Show the sidebar button",
 		description = "When off, the button is hidden, and your parties go on with the settings you picked.",
-		position = 12
+		position = 14
 	)
 	default boolean showSidebar()
 	{

@@ -16,8 +16,8 @@ clicked: a click goes to whatever is behind them.
   you or calls something out, so nobody stands there silent. Only you see any of it.
 - **Where they stand.** Only on tiles you could walk to from where you are, so nobody stands in a wall, in water or
   behind a closed door. With little room, fewer come.
-- **If you leave.** The party stays where the level happened until its time is up. It ends early if you go far away, log
-  out or enter the Wilderness.
+- **If you leave.** The party stays where the level happened until its time is up. It ends early if you go far away or log
+  out. It also ends where you want no parties, such as a PvP area; if less than half of it was over, it comes again later.
 
 ## The themes
 
@@ -50,16 +50,24 @@ And everyone goes crazy, in this order:
 
 ## When it waits
 
-A level is kept for up to ten minutes and its party starts as soon as it can. It waits while you are:
+A level's party starts as soon as it can, and waits until then, however long it takes. Only logging out ends the wait. It
+waits while:
 
-- in the Wilderness or a PvP area;
-- on a boat;
-- in a fight inside an instance, such as a raid or most solo bosses;
-- in any fight, when "Party during fights" is off;
-- somewhere with no free tile around you.
+- you are in the Wilderness or a dangerous part of a PvP world, unless "Party in PvP areas" is on;
+- you are in a raid, or in an instance where you have fought, until you leave it, unless "Party in raids and boss fights" is on;
+- a boss's health bar is at the top of your screen, unless that same setting is on. If you turned the bar off in the game's
+  settings, a boss outside an instance counts as an ordinary fight;
+- you are in any fight, when "Party during fights" is off;
+- a cutscene is playing;
+- you are on a boat;
+- there is no free tile around you;
+- you pressed "Pause until logout" in the sidebar. Press "Resume parties" to end the pause, or log out: at your next login
+  parties are on again.
 
-Only one level waits at a time: the newest, but a 99 gives way only to another 99. On worlds where levels are not your
-own (tournament, beta, PvP Arena, Last Man Standing, Quest Speedrunning and the like) there are no parties.
+Only one level waits at a time: the newest, but a 99 gives way only to another 99. There are parties on every world. Only
+the levels that a Last Man Standing match lends you do not count.
+
+"Throw a party" and "Throw a 99 party" work in all of these places, except on a boat or where there is no free tile.
 
 ## The settings
 
@@ -73,6 +81,8 @@ own (tournament, beta, PvP Arena, Last Man Standing, Quest Speedrunning and the 
 | Length | 5 to 20 seconds | 5 seconds |
 | Huge party at 99 | on, off | on |
 | Party during fights | on, off | on |
+| Party in raids and boss fights | on, off | off |
+| Party in PvP areas | on, off | off |
 | Guests talk | on, off | on |
 | Glow and wave text | on, off (off: all plain yellow, nothing flashes) | on |
 | Levels past 99 | on, off (levels 100 to 126) | off |

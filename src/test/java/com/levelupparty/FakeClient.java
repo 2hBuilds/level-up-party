@@ -28,6 +28,8 @@ import net.runelite.api.Skill;
 import net.runelite.api.WorldType;
 import net.runelite.api.WorldView;
 import net.runelite.api.coords.LocalPoint;
+import net.runelite.api.gameval.InterfaceID;
+import net.runelite.api.widgets.Widget;
 
 /**
  * A stand-in client for the party's tests: every model and animation is there unless a test says otherwise, the camera
@@ -60,6 +62,8 @@ final class FakeClient
 	int baseY = 3200;
 	int plane;
 	boolean instanced;
+	/** The game's own health bar at the top of the screen is there. */
+	boolean barShown;
 	boolean onBoat;
 	boolean noPlayer;
 	/** Every model asked for, in order. */
@@ -110,6 +114,9 @@ final class FakeClient
 		when(client.getWorldType()).thenAnswer(call -> worldTypes.clone());
 		when(client.getWorldView(anyInt())).thenReturn(view);
 		when(client.getTopLevelWorldView()).thenReturn(view);
+		final Widget bar = mock(Widget.class, withSettings().stubOnly());
+		when(bar.isHidden()).thenAnswer(call -> !barShown);
+		when(client.getWidget(InterfaceID.HpbarHud.HP)).thenReturn(bar);
 		when(client.getCameraX()).thenReturn(HERE.getX());
 		when(client.getCameraY()).thenReturn(HERE.getY() - 1024);
 		when(client.getCameraZ()).thenReturn(-300);

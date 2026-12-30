@@ -105,6 +105,18 @@ public class LevelUpPartyPanelTest
 		}
 
 		@Override
+		public boolean inRaids()
+		{
+			return get(IN_RAIDS, LevelUpPartyConfig.super.inRaids());
+		}
+
+		@Override
+		public boolean inPvp()
+		{
+			return get(IN_PVP, LevelUpPartyConfig.super.inPvp());
+		}
+
+		@Override
 		public boolean speech()
 		{
 			return get(SPEECH, LevelUpPartyConfig.super.speech());
@@ -142,6 +154,7 @@ public class LevelUpPartyPanelTest
 		final List<Map.Entry<String, Object>> writes = new ArrayList<>();
 		final List<Boolean> parties = new ArrayList<>();
 		int resets;
+		int pauses;
 		LevelUpPartyPanel panel;
 
 		Sidebar()
@@ -151,7 +164,7 @@ public class LevelUpPartyPanelTest
 				writes.add(new SimpleEntry<>(key, value));
 				settings.values.put(key, value);
 				panel.refresh();
-			}, parties::add, () -> resets++);
+			}, parties::add, () -> pauses++, () -> resets++);
 		}
 
 		/** Lays the panel out at its full height. */
@@ -264,6 +277,16 @@ public class LevelUpPartyPanelTest
 			}
 		}
 		return null;
+	}
+
+	private static List<String> texts(Container root)
+	{
+		final List<String> texts = new ArrayList<>();
+		for (AbstractButton button : all(root, AbstractButton.class))
+		{
+			texts.add(button.getText());
+		}
+		return texts;
 	}
 
 	private static AbstractButton button(Container root, String text)
@@ -401,6 +424,8 @@ public class LevelUpPartyPanelTest
 				checkNothingCut(s, line);
 				assertNotNull(line, label(s.panel, line));
 			}
+			s.panel.showPaused(true);
+			checkNothingCut(s, "paused");
 		});
 	}
 
@@ -443,6 +468,8 @@ public class LevelUpPartyPanelTest
 			values.put(LevelUpPartyConfig.SECONDS, 6);
 			values.put(LevelUpPartyConfig.HUGE_AT_99, false);
 			values.put(LevelUpPartyConfig.DURING_FIGHTS, false);
+			values.put(LevelUpPartyConfig.IN_RAIDS, true);
+			values.put(LevelUpPartyConfig.IN_PVP, true);
 			values.put(LevelUpPartyConfig.SPEECH, false);
 			values.put(LevelUpPartyConfig.TEXT_EFFECTS, false);
 			values.put(LevelUpPartyConfig.PAST_99, true);
@@ -464,6 +491,8 @@ public class LevelUpPartyPanelTest
 			assertTrue(rowShown(s, JTextField.class, LevelUpPartyConfig.LEVELS));
 			assertFalse(tick(s, LevelUpPartyConfig.HUGE_AT_99).isSelected());
 			assertFalse(tick(s, LevelUpPartyConfig.DURING_FIGHTS).isSelected());
+			assertTrue(tick(s, LevelUpPartyConfig.IN_RAIDS).isSelected());
+			assertTrue(tick(s, LevelUpPartyConfig.IN_PVP).isSelected());
 			assertFalse(tick(s, LevelUpPartyConfig.SPEECH).isSelected());
 			assertFalse(tick(s, LevelUpPartyConfig.TEXT_EFFECTS).isSelected());
 			assertTrue(tick(s, LevelUpPartyConfig.PAST_99).isSelected());
@@ -506,6 +535,29 @@ public class LevelUpPartyPanelTest
 			s.settings.values.put(LevelUpPartyConfig.WHEN, LevelUpPartyConfig.When.EVERY_LEVEL);
 			s.panel.refresh();
 			assertEquals(both - danceRow - levelsRow - 18, s.panel.getPreferredSize().height);
+		});
+	}
+
+	/** "Pause until logout": one button, which says what it does next. */
+	@Test
+	public void d12_thePause() throws Exception
+	{
+		onSwing(() ->
+		{
+			final Sidebar s = new Sidebar();
+			button(s.panel, "Pause until logout").doClick(0);
+			assertEquals(1, s.pauses);
+			assertTrue("no setting is written", s.writes.isEmpty());
+			assertTrue(s.parties.isEmpty());
+
+			s.panel.showPaused(true);
+			assertFalse(texts(s.panel).contains("Pause until logout"));
+			button(s.panel, "Resume parties").doClick(0);
+			assertEquals(2, s.pauses);
+
+			s.panel.showPaused(false);
+			assertFalse(texts(s.panel).contains("Resume parties"));
+			assertTrue(texts(s.panel).contains("Pause until logout"));
 		});
 	}
 
@@ -632,8 +684,9 @@ public class LevelUpPartyPanelTest
 		{
 			final Sidebar s = new Sidebar();
 			final String[] keys = {LevelUpPartyConfig.HUGE_AT_99, LevelUpPartyConfig.DURING_FIGHTS,
-				LevelUpPartyConfig.SPEECH, LevelUpPartyConfig.TEXT_EFFECTS, LevelUpPartyConfig.PAST_99};
-			final boolean[] stored = {false, false, false, false, true};
+				LevelUpPartyConfig.IN_RAIDS, LevelUpPartyConfig.IN_PVP, LevelUpPartyConfig.SPEECH, LevelUpPartyConfig.TEXT_EFFECTS,
+				LevelUpPartyConfig.PAST_99};
+			final boolean[] stored = {false, false, true, true, false, false, true};
 			for (int i = 0; i < keys.length; i++)
 			{
 				s.settings.values.put(keys[i], stored[i]);

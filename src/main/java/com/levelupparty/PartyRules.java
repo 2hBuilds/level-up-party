@@ -67,28 +67,57 @@ final class PartyRules
 		return Math.min(PartyPlan.MAX_GUESTS, big ? Math.max(HUGE_AT_LEAST, HUGE_TIMES * setting) : setting);
 	}
 
-	/** The first thing about the place that stands in the way, or START. */
+	/** The first thing that stands in the way of a level's party, or START. */
 	static Verdict verdict(Place place, boolean duringFights)
 	{
 		if (!place.loggedIn)
 		{
 			return Verdict.LOGGED_OUT;
 		}
-		if (place.fakeLevels)
+		final Verdict wanted = wanted(place);
+		if (!wanted.starts())
 		{
-			return Verdict.FAKE_LEVELS;
+			return wanted;
+		}
+		if (place.cutscene)
+		{
+			return Verdict.CUTSCENE;
+		}
+		if (place.fighting && !duringFights)
+		{
+			return Verdict.FIGHT;
+		}
+		return possible(place);
+	}
+
+	/** Where the player wants no level's party, or START: a party that is on ends there too. */
+	static Verdict wanted(Place place)
+	{
+		if (place.paused)
+		{
+			return Verdict.PAUSED;
 		}
 		if (place.pvp)
 		{
 			return Verdict.PVP;
 		}
+		if (place.raid)
+		{
+			return Verdict.RAID;
+		}
+		return place.boss ? Verdict.BOSS : Verdict.START;
+	}
+
+	/** Where no party can be at all, or START: for whoever presses a button, nothing else counts. */
+	static Verdict possible(Place place)
+	{
+		if (!place.loggedIn)
+		{
+			return Verdict.LOGGED_OUT;
+		}
 		if (place.onBoat)
 		{
 			return Verdict.BOAT;
-		}
-		if (place.fighting && (place.instanced || !duringFights))
-		{
-			return Verdict.FIGHT;
 		}
 		return place.room ? Verdict.START : Verdict.NO_ROOM;
 	}

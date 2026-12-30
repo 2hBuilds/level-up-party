@@ -4,13 +4,15 @@ package com.levelupparty;
 final class Place
 {
 	boolean loggedIn;
-	/** A world where levels are not real. */
-	boolean fakeLevels;
-	/** The Wilderness or a PvP area. */
+	/** "Pause until logout" is on. */
+	boolean paused;
+	/** In a PvP area, a raid or a boss fight, and the player wants no party there. */
 	boolean pvp;
+	boolean raid;
+	boolean boss;
+	boolean cutscene;
 	boolean onBoat;
 	boolean fighting;
-	boolean instanced;
 	/** There is a free tile for a guest. */
 	boolean room;
 }
